@@ -236,7 +236,7 @@ export default async function MedecinSpecialiteVillePage({ params }: Props) {
     '@type': 'BreadcrumbList',
     itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'MonRDV', item: APP_URL },
-      { '@type': 'ListItem', position: 2, name: 'Rechercher un médecin', item: `${APP_URL}/recherche` },
+      { '@type': 'ListItem', position: 2, name: `Médecins à ${ville}`, item: `${APP_URL}/medecins/${r.ville}` },
       { '@type': 'ListItem', position: 3, name: `${specialite} à ${ville}`, item: url },
     ],
   }
@@ -304,7 +304,7 @@ export default async function MedecinSpecialiteVillePage({ params }: Props) {
           <div className="max-w-4xl mx-auto px-4 py-4 flex items-center gap-2">
             <Link href="/"><LogoMonRDV taille={34} /></Link>
             <span className="text-gray-300">/</span>
-            <Link href="/recherche" className="text-gray-500 text-sm hover:text-primary-500">Recherche</Link>
+            <Link href={`/medecins/${r.ville}`} className="text-gray-500 text-sm hover:text-primary-500">Médecins à {ville}</Link>
             <span className="text-gray-300">/</span>
             <span className="text-gray-700 text-sm">{specialite} à {ville}</span>
           </div>

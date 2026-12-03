@@ -74,6 +74,20 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         changeFrequency: 'weekly' as const,
         priority: 0.7,
       }))
+
+      // Pages « Médecins à {ville} » (app/medecins/[ville]) : une par ville
+      // qui compte au moins un médecin actif — une ville vide est en noindex,
+      // elle n'a rien à faire dans le sitemap.
+      const villes = new Set<string>()
+      for (const d of doctors) {
+        const villeSlug = d.city ? villeToSlug.get(d.city) : undefined
+        if (villeSlug) villes.add(villeSlug)
+      }
+      seoPages.push(...Array.from(villes).map((v) => ({
+        url: `${base}/medecins/${v}`,
+        changeFrequency: 'weekly' as const,
+        priority: 0.75,
+      })))
     }
   } catch {
     // En cas d'erreur DB, on renvoie au moins les pages statiques (sitemap jamais vide)
