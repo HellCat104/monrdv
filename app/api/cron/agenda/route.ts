@@ -1,4 +1,9 @@
-// Cron job : envoie l'agenda du jour à chaque médecin actif chaque matin
+// Cron job : envoie l'agenda du jour, chaque matin, à chaque médecin actif
+// qui a AU MOINS UN rendez-vous ce jour-là.
+//
+// Décision d'Asmaa du 5 déc. 2026 : plus d'e-mail « Pas de RDV ». Un message
+// quotidien qui ne dit rien finit par ne plus être ouvert — y compris le jour
+// où il compte. Sans rendez-vous, le médecin ne reçoit rien.
 // Déclenché par Vercel Cron (voir vercel.json) — tous les jours à 7h
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/server'
@@ -101,10 +106,16 @@ export async function GET(req: NextRequest) {
 
   const dateFormatted = format(nowMaroc, 'dd/MM/yyyy')
 
+  // Seuls les médecins qui ont au moins un rendez-vous aujourd'hui reçoivent
+  // l'e-mail. La lecture des rendez-vous a été vérifiée plus haut : une liste
+  // vide veut donc vraiment dire « aucun rendez-vous », pas « lecture ratée ».
+  const destinataires = workingDoctors.filter((d) => (aptsByDoctor.get(d.id)?.length ?? 0) > 0)
+  const sansRdv = workingDoctors.length - destinataires.length
+
   // Envois EN PARALLÈLE (au lieu de séquentiel) — le point clé pour rester
   // sous le délai de cron-job.org.
   const results = await Promise.all(
-    workingDoctors.map((doctor) =>
+    destinataires.map((doctor) =>
       sendDailyAgendaToDoctor({
         doctorEmail:  doctor.email,
         doctorName:   doctor.name,
@@ -116,6 +127,6 @@ export async function GET(req: NextRequest) {
   const sent   = results.filter(Boolean).length
   const failed = results.length - sent
 
-  console.log(`[Cron agenda] ${sent} envoyés, ${skipped} ignorés (jour off), ${failed} échoués`)
-  return NextResponse.json({ sent, skipped, failed, date: today })
+  console.log(`[Cron agenda] ${sent} envoyés, ${sansRdv} sans rendez-vous (rien envoyé), ${skipped} ignorés (jour off), ${failed} échoués`)
+  return NextResponse.json({ sent, sansRdv, skipped, failed, date: today })
 }
