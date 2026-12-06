@@ -61,16 +61,18 @@ function Composition3D() {
     <div aria-hidden="true" className="hidden lg:block relative flex-[1_1_340px] min-w-0 h-[470px] scale-[.82] origin-[55%_50%]">
       <div className={`${s.sphere} absolute w-[120px] h-[120px] right-[4%] top-[2%]`} />
       <div className={`${s.sphere} absolute w-14 h-14 left-[6%] bottom-[12%]`} />
-      <div className="absolute left-1/2 top-1/2 w-[280px] h-[280px] -ml-[140px] -mt-[150px]" style={{ transform: 'perspective(1000px) rotateY(-22deg) rotateX(12deg) rotateZ(-4deg)' }}>
+      {/* Logo décalé à gauche et carte « Prochains créneaux » à droite : la
+          carte ne doit jamais couvrir le M (retour d'Asmaa, 6 déc. 2026). */}
+      <div className="absolute left-1/2 top-1/2 w-[280px] h-[280px] -ml-[180px] -mt-[150px]" style={{ transform: 'perspective(1000px) rotateY(-22deg) rotateX(12deg) rotateZ(-4deg)' }}>
         <div className="absolute inset-0 rounded-[68px] bg-[#075985] translate-x-[14px] translate-y-[18px]" />
         <div className="absolute inset-0"><Logo3D taille={280} rayon={68} /></div>
       </div>
-      <div className="absolute left-0 top-[10%] w-[92px] h-[34px] rounded-full -rotate-[32deg]" style={{ background: 'linear-gradient(90deg,#fff 0%,#f1f5f9 50%,#38bdf8 50%,#0284c7 100%)', boxShadow: 'inset 0 3px 5px rgba(255,255,255,.8), inset 0 -5px 8px rgba(3,52,94,.25), 0 16px 24px -8px rgba(3,105,161,.45)' }} />
+      <div className="absolute -left-[40px] top-[10%] w-[92px] h-[34px] rounded-full -rotate-[32deg]" style={{ background: 'linear-gradient(90deg,#fff 0%,#f1f5f9 50%,#38bdf8 50%,#0284c7 100%)', boxShadow: 'inset 0 3px 5px rgba(255,255,255,.8), inset 0 -5px 8px rgba(3,52,94,.25), 0 16px 24px -8px rgba(3,105,161,.45)' }} />
       <div className={`${s.carte} absolute -left-[2%] bottom-[4%] w-[270px] px-[18px] py-4 flex gap-3.5 items-center -rotate-3`}>
         <div className={`${s.tuile} ${s.tuileVerte} w-[46px] h-[46px] rounded-[14px]`}><Check className="h-[22px] w-[22px]" /></div>
         <div><div className="text-[15px] font-bold">Rendez-vous confirmé</div><div className="text-[13px] text-slate-500 mt-0.5">Mardi · 10:30 · e-mail envoyé</div></div>
       </div>
-      <div className={`${s.carte} absolute -right-[2%] top-[30%] w-[230px] p-4 rotate-3`}>
+      <div className={`${s.carte} absolute -right-[54px] top-[30%] w-[230px] p-4 rotate-3`}>
         <div className="flex items-center gap-2.5"><div className={`${s.tuile} w-10 h-10 rounded-xl`}><CalendarCheck className="h-5 w-5" /></div><div className="text-[13px] font-bold">Prochains créneaux</div></div>
         <div className="grid grid-cols-3 gap-1.5 mt-3 text-[13px] font-semibold text-center">
           <span className="py-[7px] rounded-[10px] bg-sky-100 text-[#075985]">09:00</span>
