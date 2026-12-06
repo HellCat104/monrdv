@@ -46,7 +46,10 @@ const AUCUN_LIEN: LiensSEO = { villes: [], specialites: [], combinaisons: [] }
 const UNE_HEURE = 3600
 const DELAI_MAX_MS = 8000
 
-function clientGardable() {
+// Exporté pour la section « Les médecins près de chez vous » de l'accueil
+// (lib/medecins-accueil-serveur.ts) : même nature de lecture — publique, sans
+// rien de personnel, une heure de retard sans conséquence.
+export function clientGardable() {
   return createSupabaseClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,

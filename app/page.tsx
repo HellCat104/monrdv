@@ -3,6 +3,7 @@ import type { Metadata } from 'next'
 import HomePageClient from './HomePageClient'
 import { MaillageSEO, FAQ, QUESTIONS_FREQUENTES } from '@/components/home/MaillageSEO'
 import { chargerLiensSEO } from '@/lib/seo-liens'
+import { chargerMedecinsAccueil } from '@/lib/medecins-accueil-serveur'
 import { fichierPublic } from '@/lib/fichiers-publics'
 
 // Régénérée au maximum une fois par heure : le maillage suit les médecins
@@ -117,7 +118,12 @@ const jsonLd = {
 }
 
 export default async function HomePage() {
-  const { villes, specialites, combinaisons } = await chargerLiensSEO()
+  // Les deux lectures partent en même temps ; chacune, en échec, rend des
+  // listes vides sans empêcher l'accueil de s'afficher.
+  const [{ villes, specialites, combinaisons }, accueil] = await Promise.all([
+    chargerLiensSEO(),
+    chargerMedecinsAccueil(),
+  ])
 
   return (
     <>
@@ -125,7 +131,7 @@ export default async function HomePage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
       />
-      <HomePageClient>
+      <HomePageClient onglets={accueil.onglets} villes={accueil.villes}>
         <MaillageSEO villes={villes} specialites={specialites} combinaisons={combinaisons} />
         <FAQ />
       </HomePageClient>
