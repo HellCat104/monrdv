@@ -41,6 +41,26 @@ export async function GET() {
   return NextResponse.json({ slug: medecin.slug, nom: medecin.name })
 }
 
+/**
+ * Le simulateur parle au nom d'un numéro de téléphone. Une conversation est
+ * unique par numéro, tous cabinets confondus : sans ce contrôle, un médecin
+ * pouvait reprendre, ou effacer, la conversation qu'un patient mène avec un
+ * AUTRE cabinet en tapant son numéro. On n'autorise que les numéros sans
+ * conversation, ou dont la conversation est déjà rattachée à ce médecin (ou à
+ * aucun, tant que le praticien n'a pas été choisi).
+ */
+async function numeroAutorise(waId: string, doctorId: string): Promise<boolean> {
+  const { data } = await createAdminClient()
+    .from('whatsapp_conversations')
+    .select('doctor_id')
+    .eq('wa_id', waId)
+    .maybeSingle()
+  return !data || data.doctor_id == null || data.doctor_id === doctorId
+}
+
+const NUMERO_AUTRE_CABINET =
+  'Ce numéro a une conversation en cours avec un autre cabinet : le simulateur ne peut pas l\'utiliser. Choisissez un autre numéro de test.'
+
 // « Non autorisé » tout court a fait chercher un défaut du chatbot là où il n'y
 // en avait pas : une session qui expire en plein parcours interrompt la
 // conversation sans rien expliquer. Le simulateur se consulte longtemps — bien
@@ -49,7 +69,8 @@ const SESSION_EXPIREE =
   'Session expirée — rechargez la page et reconnectez-vous. La conversation en cours est conservée.'
 
 export async function POST(req: NextRequest) {
-  if (!(await medecinConnecte())) {
+  const medecin = await medecinConnecte()
+  if (!medecin) {
     return NextResponse.json({ error: SESSION_EXPIREE }, { status: 401 })
   }
 
@@ -57,6 +78,9 @@ export async function POST(req: NextRequest) {
   const waId = normaliserTelephone(String(body.waId ?? ''))
   if (!waId) {
     return NextResponse.json({ error: 'Numéro de téléphone manquant ou invalide' }, { status: 400 })
+  }
+  if (!(await numeroAutorise(waId, medecin.id))) {
+    return NextResponse.json({ error: NUMERO_AUTRE_CABINET }, { status: 403 })
   }
 
   try {
@@ -102,12 +126,20 @@ export async function POST(req: NextRequest) {
 
 /** Remet la conversation à zéro, pour rejouer un parcours depuis le début. */
 export async function DELETE(req: NextRequest) {
-  if (!(await medecinConnecte())) {
+  const medecin = await medecinConnecte()
+  if (!medecin) {
     return NextResponse.json({ error: SESSION_EXPIREE }, { status: 401 })
   }
   const waId = normaliserTelephone(new URL(req.url).searchParams.get('waId') ?? '')
   if (!waId) return NextResponse.json({ error: 'Numéro manquant' }, { status: 400 })
+  if (!(await numeroAutorise(waId, medecin.id))) {
+    return NextResponse.json({ error: NUMERO_AUTRE_CABINET }, { status: 403 })
+  }
 
-  await createAdminClient().from('whatsapp_conversations').delete().eq('wa_id', waId)
+  // Le filtre sur le médecin (ou aucun) est répété dans la requête : entre le
+  // contrôle et la suppression, la conversation a pu être rattachée ailleurs.
+  await createAdminClient().from('whatsapp_conversations').delete()
+    .eq('wa_id', waId)
+    .or(`doctor_id.is.null,doctor_id.eq.${medecin.id}`)
   return NextResponse.json({ ok: true })
 }

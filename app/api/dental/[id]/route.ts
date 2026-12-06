@@ -163,13 +163,47 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     .from('dental_charts').select('teeth').eq('patient_id', ctx.patientId).maybeSingle()
   const changes = diffTeeth(existing?.teeth as StoredDentalTeeth | null, teeth)
 
-  const { error: chartError } = await admin.from('dental_charts').upsert(
-    { patient_id: ctx.patientId, doctor_id: ctx.doctorId, teeth, updated_at: new Date().toISOString() },
-    { onConflict: 'patient_id' },
-  )
-  if (chartError) return NextResponse.json({ error: 'Échec de l\'enregistrement' }, { status: 500 })
+  // CONTRÔLE DE VERSION. L'écran envoie la version du schéma qu'il a sous
+  // les yeux (`base`, son updated_at ; null s'il n'y avait pas de schéma).
+  // L'écriture n'a lieu que si la base en est TOUJOURS là : sinon quelqu'un a
+  // enregistré entre-temps (autre onglet, autre appareil), et écrire
+  // effacerait sa saisie. On répond 409, l'écran propose de recharger.
+  // Un écran ouvert avant cette version n'envoie pas `base` : il garde
+  // l'ancien comportement, le temps que les onglets soient rechargés.
+  const CONFLIT = NextResponse.json({
+    error: 'Le schéma a été modifié ailleurs depuis son ouverture. Rechargez-le avant de continuer.',
+    conflit: true,
+  }, { status: 409 })
+  const maintenant = new Date().toISOString()
+  let version: string | null = null
+  if (body && 'base' in body && (typeof body.base === 'string' || body.base === null)) {
+    if (body.base === null) {
+      // Premier schéma du patient : l'insertion échoue s'il en existe déjà un.
+      const { data, error } = await admin.from('dental_charts')
+        .insert({ patient_id: ctx.patientId, doctor_id: ctx.doctorId, teeth, updated_at: maintenant })
+        .select('updated_at').maybeSingle()
+      if (error?.code === '23505') return CONFLIT
+      if (error) return NextResponse.json({ error: 'Échec de l\'enregistrement' }, { status: 500 })
+      version = (data?.updated_at as string | undefined) ?? null
+    } else {
+      const { data, error } = await admin.from('dental_charts')
+        .update({ teeth, updated_at: maintenant })
+        .eq('patient_id', ctx.patientId)
+        .eq('updated_at', body.base)
+        .select('updated_at')
+      if (error) return NextResponse.json({ error: 'Échec de l\'enregistrement' }, { status: 500 })
+      if (!data || data.length === 0) return CONFLIT
+      version = (data[0].updated_at as string | undefined) ?? null
+    }
+  } else {
+    const { error: chartError } = await admin.from('dental_charts').upsert(
+      { patient_id: ctx.patientId, doctor_id: ctx.doctorId, teeth, updated_at: maintenant },
+      { onConflict: 'patient_id' },
+    )
+    if (chartError) return NextResponse.json({ error: 'Échec de l\'enregistrement' }, { status: 500 })
+  }
 
-  if (changes.length === 0) return NextResponse.json({ ok: true, events: [] })
+  if (changes.length === 0) return NextResponse.json({ ok: true, events: [], version })
 
   // Trois générations de la table, de la plus récente à la plus ancienne :
   //   v100 — natures et séance ; v66 — faces ; v55 — états seuls.
@@ -230,11 +264,12 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   // trace. Le drapeau remonte au client, qui le signale au praticien.
   if (histError) {
     console.error('[historique dentaire] écriture impossible :', histError.message)
-    return NextResponse.json({ ok: true, events: [], journal: false })
+    return NextResponse.json({ ok: true, events: [], journal: false, version })
   }
 
   return NextResponse.json({
     ok: true,
+    version,
     events: (inserted ?? []).map((r) => parseToothEvent(r as Parameters<typeof parseToothEvent>[0])),
   })
 }

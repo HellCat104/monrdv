@@ -520,7 +520,7 @@ export default function PatientDossier({
 
   // Fusion d'un doublon (deux fiches du même patient) dans celle-ci
   async function mergeDuplicate(dupId: string, dupLabel: string) {
-    if (!confirm(`Fusionner « ${dupLabel} » dans cette fiche ?\n\nSes RDV, notes, ordonnances, certificats et documents seront déplacés ici, puis le doublon sera supprimé. Action définitive.`)) return
+    if (!confirm(`Fusionner « ${dupLabel} » dans cette fiche ?\n\nTout son dossier (RDV, notes, ordonnances, certificats, documents, devis, actes, soins…) sera déplacé ici, puis le doublon sera supprimé. Action définitive.`)) return
     const res = await fetch('/api/patients/merge', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ keepId: patient.id, mergeId: dupId }),

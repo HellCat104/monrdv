@@ -169,7 +169,11 @@ async function enregistrer(
   // On LÈVE plutôt que de continuer : mieux vaut un message d'erreur, et un
   // rejeu par Meta, qu'une conversation qui affirme ce qui n'a pas eu lieu.
   if (error) {
-    console.error('[whatsapp] état non enregistré :', error.code, error.message, maj)
+    // Jamais `maj` en entier dans les logs : il contient le nom, le numéro et
+    // le motif du patient, et les logs partent chez Vercel et Sentry. L'étape
+    // et les noms des champs suffisent au diagnostic.
+    console.error('[whatsapp] état non enregistré :', error.code, error.message,
+      { etape: (maj as { etape?: unknown }).etape, champs: Object.keys(maj) })
     throw new Error(`État non enregistré (${error.code ?? 'sans code'}) : ${error.message}`)
   }
 }

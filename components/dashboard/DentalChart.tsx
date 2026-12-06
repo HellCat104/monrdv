@@ -76,7 +76,9 @@ export default function DentalChart({ patientId, dentsAvecImage, appointmentId =
   const [active, setActive] = useState<string | null>(null)
   useEffect(() => { onDentActive?.(active) }, [active, onDentActive])
   const [loaded, setLoaded] = useState(false)
-  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error' | 'conflit'>('idle')
+  // Rechargement demandé après un conflit : relance la lecture du schéma.
+  const [rechargement, setRechargement] = useState(0)
   // L'enregistrement a réussi mais sa trace n'a pas pu être écrite : le
   // praticien doit le savoir, c'est précisément ce sur quoi il comptera le jour
   // où un patient contestera.
@@ -115,6 +117,18 @@ export default function DentalChart({ patientId, dentsAvecImage, appointmentId =
   const enAttente = useRef<DentalTeeth | null>(null)
   const seance = useRef<string | null>(appointmentId)
   seance.current = appointmentId
+  // LA VERSION DU SCHÉMA que cet écran a sous les yeux (son `updated_at`).
+  // Chaque enregistrement l'envoie ; le serveur refuse si le schéma a changé
+  // entre-temps — un autre onglet, un autre appareil, bientôt un confrère.
+  // Sans cela, le dernier qui enregistrait effaçait en silence ce que l'autre
+  // venait de saisir (une carie notée sur la tablette disparaissait quand le
+  // poste du bureau enregistrait son écran périmé).
+  // undefined = pas encore lu ; null = le patient n'a pas encore de schéma.
+  const version = useRef<string | null | undefined>(undefined)
+  // Les envois partent l'un après l'autre : le second doit porter la version
+  // rendue par le premier, sinon il se heurterait à son propre enregistrement.
+  const fileEnvois = useRef<Promise<void>>(Promise.resolve())
+  const enConflit = useRef(false)
 
   useEffect(() => {
     let cancelled = false
@@ -123,13 +137,16 @@ export default function DentalChart({ patientId, dentsAvecImage, appointmentId =
       // l'historique passe par la route serveur, seule à voir tooth_history et
       // seule à contrôler le forfait de façon non contournable.
       const [chart, hist] = await Promise.all([
-        supabase.from('dental_charts').select('teeth').eq('patient_id', patientId).maybeSingle(),
+        supabase.from('dental_charts').select('teeth, updated_at').eq('patient_id', patientId).maybeSingle(),
         fetch(`/api/dental/${patientId}`).then((r) => (r.ok ? r.json() : { history: [] })).catch(() => ({ history: [] })),
       ])
       // normalizeTeeth() absorbe l'ancien format « un seul état » ({"16":{"s":"carie"}})
       // encore présent en base : on lit les deux formats, on n'écrit que des tableaux.
       if (!cancelled) {
         setTeeth(normalizeTeeth(chart.data?.teeth))
+        version.current = (chart.data?.updated_at as string | undefined) ?? null
+        enConflit.current = false
+        setSaveState('idle')
         setHistory((hist?.history ?? []) as ToothEvent[])
         setLoaded(true)
       }
@@ -139,36 +156,50 @@ export default function DentalChart({ patientId, dentsAvecImage, appointmentId =
       if (timer.current) clearTimeout(timer.current)
       // Envoi immédiat de ce qui attendait, `keepalive` pour qu'il survive à
       // un changement de page.
-      if (enAttente.current) {
+      if (enAttente.current && !enConflit.current && version.current !== undefined) {
         fetch(`/api/dental/${patientId}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ teeth: enAttente.current, appointment_id: seance.current }),
+          body: JSON.stringify({ teeth: enAttente.current, appointment_id: seance.current, base: version.current }),
           keepalive: true,
         }).catch(() => {})
         enAttente.current = null
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [patientId])
+  }, [patientId, rechargement])
 
   function scheduleSave(next: DentalTeeth) {
+    // Après un conflit, plus rien ne part : il faut d'abord recharger.
+    if (enConflit.current) return
     setSaveState('saving')
     enAttente.current = next
     if (timer.current) clearTimeout(timer.current)
-    timer.current = setTimeout(async () => {
+    timer.current = setTimeout(() => {
       timer.current = null
       enAttente.current = null
+      fileEnvois.current = fileEnvois.current.then(() => envoyer(next))
+    }, 600)
+  }
+
+  async function envoyer(next: DentalTeeth) {
+      if (enConflit.current || version.current === undefined) return
       let res: Response
       try {
         res = await fetch(`/api/dental/${patientId}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ teeth: next, appointment_id: seance.current }),
+          body: JSON.stringify({ teeth: next, appointment_id: seance.current, base: version.current }),
         })
       } catch { setSaveState('error'); return }
+      if (res.status === 409) {
+        enConflit.current = true
+        setSaveState('conflit')
+        return
+      }
       if (!res.ok) { setSaveState('error'); return }
       const data = await res.json().catch(() => ({}))
+      if (typeof data.version === 'string') version.current = data.version
       setJournalKo(data.journal === false)
       // Les lignes d'historique nées de CET enregistrement reviennent avec la
       // réponse : le panneau se met à jour sans second aller-retour.
@@ -176,7 +207,6 @@ export default function DentalChart({ patientId, dentsAvecImage, appointmentId =
       if (events.length > 0) setHistory((prev) => [...events, ...prev])
       setSaveState('saved')
       setTimeout(() => setSaveState((s) => (s === 'saved' ? 'idle' : s)), 1500)
-    }, 600)
   }
 
   // Bascule un état de la dent. La règle métier (« extraite » exclusive) vit dans
@@ -776,6 +806,17 @@ export default function DentalChart({ patientId, dentsAvecImage, appointmentId =
           ? 'Touchez une ou plusieurs dents pour leur ajouter un acte — ou directement une face sur la vue de dessus. La fiche d’une dent (ce qu’elle porte) s’ouvre d’un double-clic, ou par « Fiche de la dent » quand elle est seule sélectionnée.'
           : 'Touchez une dent pour ouvrir sa fiche : ce qu’elle porte, sur quelles faces, et où en est chaque soin.'}
       </p>
+      {saveState === 'conflit' && (
+        <div className="text-[12px] text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3 flex flex-wrap items-center gap-2">
+          <span className="flex-1 min-w-[200px]">
+            Ce schéma a été modifié ailleurs (autre onglet ou autre appareil) depuis son ouverture. Votre dernière modification n&apos;a pas été enregistrée, pour ne pas effacer l&apos;autre. Rechargez, puis refaites-la.
+          </span>
+          <button type="button" onClick={() => setRechargement((n) => n + 1)}
+            className="rounded-lg bg-red-600 text-white px-2.5 py-1 font-semibold hover:bg-red-700">
+            Recharger le schéma
+          </button>
+        </div>
+      )}
       {journalKo && (
         <p className="text-[11px] text-amber-700 bg-amber-50 rounded px-2 py-1.5 mb-3">
           Le schéma est enregistré, mais l&apos;historique de la dent n&apos;a pas pu être écrit. Signalez-le : c&apos;est cette trace datée qui fait foi en cas de contestation.

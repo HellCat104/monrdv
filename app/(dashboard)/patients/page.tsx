@@ -693,7 +693,7 @@ export default function PatientsPage() {
   // Fusionne la fiche "dupId" DANS la fiche ouverte (selectedPatient = conservée)
   async function handleMerge(dupId: string) {
     if (!selectedPatient) return
-    if (!confirm('Fusionner ce doublon dans la fiche actuelle ? Les RDV, notes, ordonnances et documents du doublon seront déplacés ici, puis le doublon sera supprimé. Action définitive.')) return
+    if (!confirm('Fusionner ce doublon dans la fiche actuelle ? Tout son dossier (RDV, notes, ordonnances, documents, devis, actes, soins…) sera déplacé ici, puis le doublon sera supprimé. Action définitive.')) return
     setMerging(true)
     const res = await fetch('/api/patients/merge', {
       method: 'POST',

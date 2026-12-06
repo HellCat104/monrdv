@@ -1,9 +1,11 @@
 // Fusionne deux fiches patient en double (du même médecin).
-// Réassigne RDV, notes, ordonnances, constantes et documents de la fiche
-// "source" vers la fiche "cible", complète les champs manquants de la cible,
-// puis supprime la source. Réservé au médecin propriétaire des deux fiches.
+// Complète les champs manquants de la fiche "cible", puis déplace TOUT le
+// dossier de la fiche "source" vers elle et supprime la source, en une seule
+// transaction (fonction fusionner_fiches_patient, migration v103).
+// Réservé au médecin propriétaire des deux fiches.
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createAdminClient } from '@/lib/supabase/server'
+import { logAccesDossier } from '@/lib/audit'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -49,46 +51,9 @@ export async function POST(req: NextRequest) {
 
   const db = createAdminClient()
 
-  // 1. Réassigne tous les enregistrements liés vers la fiche conservée.
-  // TOUTE table liée au patient en CASCADE doit figurer ici : ce qui manque à
-  // cette liste est détruit silencieusement à l'étape 3, sans erreur ni trace.
-  // `session_packages` (forfaits de séances payés d'avance) et `dental_charts`
-  // manquaient — soit de l'argent encaissé et l'odontogramme, perdus à chaque
-  // fusion. Vérifier cette liste à chaque nouvelle table portant patient_id.
-  for (const table of ['appointments', 'consultation_notes', 'prescriptions', 'vital_signs',
-    'patient_documents', 'certificates', 'recalls', 'session_packages']) {
-    const { error } = await db.from(table).update({ patient_id: keepId }).eq('patient_id', mergeId)
-    if (error) {
-      return NextResponse.json({ error: `Échec de la fusion (${table})` }, { status: 500 })
-    }
-  }
-
-  // `dental_charts` a patient_id pour clé primaire : une simple réassignation
-  // échouerait si les deux fiches ont un schéma. On conserve celui de la cible,
-  // et on ne récupère celui du doublon que si la cible n'en a pas.
-  const { data: chartKeep } = await db.from('dental_charts')
-    .select('patient_id').eq('patient_id', keepId).maybeSingle()
-  if (!chartKeep) {
-    const { error: chartErr } = await db.from('dental_charts')
-      .update({ patient_id: keepId }).eq('patient_id', mergeId)
-    if (chartErr) {
-      return NextResponse.json({ error: 'Échec de la fusion (schéma dentaire)' }, { status: 500 })
-    }
-  }
-
-  // `tooth_history` (v55) : l'historique par dent suit le patient conservé.
-  // Sans cette reprise, fusionner deux fiches détruirait la seule trace datée
-  // de l'évolution des dents — précisément ce que la table existe pour garder.
-  // C'est la seule mutation qu'autorise son trigger append-only : rattacher une
-  // ligne à une autre fiche DU MÊME cabinet, sans toucher à son contenu.
-  // Une erreur ici n'interrompt pas la fusion : la table n'existe pas tant que
-  // la migration v55 n'a pas été passée à la main, et refuser toute fusion
-  // jusque-là serait une régression pour un cabinet non dentaire.
-  const { error: histErr } = await db.from('tooth_history')
-    .update({ patient_id: keepId }).eq('patient_id', mergeId)
-  if (histErr) console.error('[fusion] historique dentaire non repris :', histErr.message)
-
-  // 2. Complète les champs vides de la cible avec ceux de la source (sans écraser)
+  // 1. Complète les champs vides de la cible avec ceux de la source (sans écraser).
+  // Fait AVANT le déplacement : si la fusion échoue ensuite, la fiche conservée
+  // a seulement gagné des informations du doublon, qui, lui, est intact.
   const fill: Record<string, unknown> = {}
   // `user_id` est transféré uniquement si la fiche conservée n'en a pas : c'est le
   // cas légitime (même patient inscrit deux fois) — les cas ambigus ont été
@@ -121,13 +86,45 @@ export async function POST(req: NextRequest) {
       delete fill.conditions
       if (Object.keys(fill).length > 0) await db.from('patients').update(fill).eq('id', keepId)
     } else if (fillErr) {
-      console.error('[fusion] champs non repris :', fillErr.message)
+      console.error('[fusion] champs non repris :', fillErr.code)
     }
   }
 
-  // 3. Supprime la fiche en double (désormais vidée de ses liens)
-  const { error: delErr } = await db.from('patients').delete().eq('id', mergeId)
-  if (delErr) return NextResponse.json({ error: 'Échec de la suppression du doublon' }, { status: 500 })
+  // 2. Déplace TOUT le dossier puis supprime le doublon, en une seule
+  // transaction, dans la base (migration v103). Il n'y a plus de liste de
+  // tables ici : l'ancienne en oubliait une quinzaine (devis, actes, feuilles
+  // de soins, labo, paro, ortho, vaccins, consultations…), détruites en
+  // cascade avec le doublon. La fonction lit toutes les tables liées dans le
+  // catalogue ; si une étape échoue, rien n'a bougé.
+  const { data: deplaces, error: fusionErr } = await db.rpc('fusionner_fiches_patient', {
+    p_garder: keepId, p_absorber: mergeId,
+  })
+  if (fusionErr) {
+    // Fonction absente : la migration v103 n'est pas passée. On REFUSE plutôt
+    // que de retomber sur l'ancienne méthode, qui perdait des données.
+    if (fusionErr.code === 'PGRST202' || fusionErr.code === '42883') {
+      return NextResponse.json({
+        error: 'La fusion de fiches est momentanément indisponible (mise à jour de la base en attente). Aucune donnée n\'a été modifiée.',
+      }, { status: 503 })
+    }
+    // Pas de message de la base au client : il peut citer une table ou une
+    // valeur. Le code suffit au diagnostic.
+    console.error('[fusion] échec, rien n\'a été déplacé :', fusionErr.code)
+    return NextResponse.json({
+      error: 'La fusion a échoué. Aucune donnée n\'a été déplacée ni supprimée.',
+    }, { status: 500 })
+  }
+
+  // 3. Trace. Les nombres de lignes déplacées par table, jamais de contenu.
+  await logAccesDossier({
+    doctorId: doctor.id,
+    actorUserId: user.id,
+    actorRole: 'medecin',
+    actorEmail: user.email,
+    action: 'patient_fusionne',
+    patientId: keepId,
+    extra: { fiche_absorbee: mergeId, deplaces: deplaces ?? {} },
+  })
 
   return NextResponse.json({ success: true })
 }
