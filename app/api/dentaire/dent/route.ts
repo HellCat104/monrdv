@@ -39,6 +39,9 @@ export async function GET(req: NextRequest) {
       .select('id, file_path, file_name, file_type, file_size, created_at, dents, type_image, date_examen, appointment_id')
       .eq('doctor_id', ctx.doctor.id).eq('patient_id', patientId)
       .not('type_image', 'is', null)
+      // Retirés du dossier (v108) : hors de la liste. Sans la v108, la
+      // requête échoue et le repli ci-dessous (sans filtre) est exact.
+      .is('archive_le', null)
       .order('created_at', { ascending: false }).limit(200),
   ])
 

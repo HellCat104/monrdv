@@ -14,7 +14,8 @@
 // Le reste du circuit se fait dans la vue Liste, qui garde tous les boutons —
 // deux écrans qui proposent les mêmes sept gestes, c'est deux écrans à
 // apprendre pour un seul métier.
-import { LogIn, Stethoscope, LogOut, Banknote, FileText, Armchair, CalendarClock } from 'lucide-react'
+import { LogIn, Stethoscope, LogOut, Banknote, FileText, Armchair, CalendarClock, Play } from 'lucide-react'
+import PanneauAccueil from '@/components/dashboard/PanneauAccueil'
 import { minutesDepuis } from '@/lib/utils'
 import { retardMinutes, resumeEchange } from '@/lib/file-attente'
 import { BoutonMedecin, type RdvEchange } from '@/components/cabinet/PanneauMedecin'
@@ -58,7 +59,7 @@ const COLONNES: Colonne[] = [
 
 export default function TableauFile({
   attendus, attente, consultation, permissions, maintenant,
-  appelEnCours, onQueue, onPay, onMot,
+  appelEnCours, onQueue, onPay, onMot, medecin = null,
 }: {
   attendus: Apt[]
   attente: Apt[]
@@ -73,6 +74,9 @@ export default function TableauFile({
   onQueue: (id: string, statut: string) => void
   onPay: (a: Apt) => void
   onMot: (a: Apt) => void
+  /** La même vue chez le médecin : il écrit à l'accueil (et non à lui-même)
+   *  et ouvre la consultation depuis la carte. */
+  medecin?: { doctorId: string | null; consultationsOuvertes: boolean; onChange: () => void } | null
 }) {
   const parColonne: Record<Colonne['cle'], Apt[]> = { attendus, attente, consultation }
 
@@ -171,7 +175,30 @@ export default function TableauFile({
                           </button>
                         )}
 
-                        <BoutonMedecin rdv={a as RdvEchange} onOpen={() => onMot(a)} />
+                        {medecin ? (
+                          medecin.doctorId && (
+                            <PanneauAccueil
+                              appointmentId={a.id}
+                              doctorId={medecin.doctorId}
+                              patientNom={nom(a)}
+                              mots={a.mots ?? []}
+                              reprogrammerJours={a.reprogrammer_jours ?? null}
+                              onChange={medecin.onChange}
+                            />
+                          )
+                        ) : (
+                          <BoutonMedecin rdv={a as RdvEchange} onOpen={() => onMot(a)} />
+                        )}
+
+                        {medecin?.consultationsOuvertes && a.patient_id && (a.queue_status === 'arrive' || a.queue_status === 'en_consultation') && (
+                          <a
+                            href={`/consultation/${a.id}`}
+                            title="Ouvrir la consultation"
+                            className="rounded-lg px-2 py-1.5 bg-primary-500 text-white hover:bg-primary-600"
+                          >
+                            <Play className="h-3.5 w-3.5" />
+                          </a>
+                        )}
 
                         {/* L'argent au même endroit que dans la liste, et selon
                             les mêmes droits. Un devis se règle sur le devis. */}

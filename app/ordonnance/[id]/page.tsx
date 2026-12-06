@@ -2,7 +2,7 @@
 // Accessible uniquement par le médecin propriétaire du RDV.
 import { notFound, redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { getOrdonnanceAReprendre, getRecentPrescriptionLines } from '@/lib/ordonnance'
+import { getOrdonnanceAReprendre, getRecentPrescriptionLines, chargerInfosVersion } from '@/lib/ordonnance'
 import { OrdonnanceEditor } from './OrdonnanceEditor'
 import { canAccess } from '@/lib/plan'
 import { getCabinetLogoUrl } from '@/lib/cabinet-logo-server'
@@ -60,7 +60,7 @@ export default async function OrdonnancePage({ params, searchParams }: Props) {
     ? { data: null }
     : await supabase
         .from('prescriptions')
-        .select('id, content')
+        .select('*')
         .eq('appointment_id', apt.id)
         .eq('doctor_id', doctor.id)
         .order('created_at', { ascending: false })
@@ -73,10 +73,11 @@ export default async function OrdonnancePage({ params, searchParams }: Props) {
   // Les modèles manquaient ICI, c'est-à-dire sur l'ordonnance qu'on rédige
   // PENDANT la consultation — celle qu'on écrit le plus souvent.
   const specialites = specialitesDu(doctor)
-  const [recentLines, logoUrl, modeles] = await Promise.all([
+  const [recentLines, logoUrl, modeles, infosVersion] = await Promise.all([
     getRecentPrescriptionLines(supabase, doctor.id, favorites),
     getCabinetLogoUrl(supabase, doctor.id),
     chargerModeles(supabase, specialites),
+    existing ? chargerInfosVersion(supabase, doctor.id, existing) : Promise.resolve(null),
   ])
 
   // L'anamnèse (v87), lue à part du rendez-vous : sans la migration, pas
@@ -94,6 +95,7 @@ export default async function OrdonnancePage({ params, searchParams }: Props) {
       existingId={existing?.id ?? null}
       existingContent={reprise?.content ?? existing?.content ?? ''}
       repriseDu={reprise?.created_at ?? null}
+      infosVersion={infosVersion}
       favorites={favorites}
       recentLines={recentLines}
       backHref={safeBack(searchParams.back)}

@@ -41,6 +41,7 @@ import AlerteAdresseEmail, { memeAdresse } from '@/components/shared/AlerteAdres
 import { isDentalDoctor } from '@/lib/dental'
 import { LIENS_ASSURE, assureDe, champsAssurePour, libelleNumeroAssure, normaliserLien, numeroAssure } from '@/lib/assure'
 import { isNonPrescriber } from '@/lib/profession'
+import { dernieresVersions, pastille, statutDe } from '@/lib/ordonnance-versions'
 import { nettoyerEtiquettes, normaliserEtiquette, dejaPosee, suggestions } from '@/lib/pathologies'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -54,13 +55,20 @@ import { BLOOD_GROUPS, MUTUELLES_MAROC, PAYMENT_METHOD_LABELS, RECALL_OUVERTS, i
   type Patient, type Appointment, type AppointmentStatus, type AppointmentAttendance, type ConsultationNote, type Prescription, type Recall, type PatientDocument, type VitalSign, type VitalDef, type SessionPackage } from '@/types'
 import { ArrowLeft, Phone, Mail, MapPin, CreditCard, ShieldCheck, Save, Check, Plus, X, BellRing,
   Pill, FileText, Paperclip, Download, Trash2, Activity, HeartPulse, Printer, RefreshCw, Calendar, Users, Ticket,
-  Pencil, Wallet, AlertTriangle, History, UserRound, FileSignature, ChevronDown, Syringe, FlaskConical } from 'lucide-react'
+  Pencil, Wallet, AlertTriangle, History, UserRound, FileSignature, ChevronDown, Syringe, FlaskConical, ScrollText } from 'lucide-react'
+import HistoriqueModifications from '@/components/dashboard/HistoriqueModifications'
+import DemandeMotif from '@/components/shared/DemandeMotif'
+import {
+  MOTIFS_INFO_CLINIQUE, MOTIFS_RETRAIT_DOCUMENT, MOTIFS_SUPPRESSION_NOTE, CHAMPS_SENSIBLES,
+  champsRetires, libelleChampSensible, enteteMotif, separerDocuments, messageRefusDocument,
+  type TypeMotif,
+} from '@/lib/motifs-dossier'
 import { messageQuota } from '@/lib/stockage'
 import { motsRecherche, filtreMot } from '@/lib/recherche-patient'
 
 const DOC_BUCKET = 'patient-documents'
 
-type Onglet = 'suivi' | 'soins' | 'argent' | 'dossier' | 'infos' | 'chronologie'
+type Onglet = 'suivi' | 'soins' | 'argent' | 'dossier' | 'infos' | 'chronologie' | 'historique'
 
 // Une couleur par nature d'événement : la chronologie se parcourt à l'œil
 // avant de se lire, et c'est la pastille qui guide.
@@ -81,6 +89,7 @@ export default function PatientDossier({
   doctorId, doctorName, doctorSlug, specialties, enabledVitals, vitalDefsAll, initialPatient,
   doctorInpe = null,
   facturation = false, resume = null, barreModes = null, visiteTerminee = null,
+  ordonnanceHistorique = null,
 }: {
   doctorId: string
   doctorName: string
@@ -105,12 +114,15 @@ export default function PatientDossier({
   barreModes?: ReactNode
   /** La visite qu'on vient de terminer : l'historique la met en évidence. */
   visiteTerminee?: string | null
+  /** Ouvre l'historique sur les versions de cette ordonnance (lien « Toutes
+   *  les versions » de l'éditeur d'ordonnance). */
+  ordonnanceHistorique?: string | null
 }) {
   const supabase = createClient()
   const router = useRouter()
   const patient = initialPatient
   // Onglet affiché, et bascule consultation / modification de la fiche.
-  const [onglet, setOnglet] = useState<Onglet>('suivi')
+  const [onglet, setOnglet] = useState<Onglet>(ordonnanceHistorique ? 'historique' : 'suivi')
   const [edition, setEdition] = useState(false)
   const isPsy = isPsychiatricDoctor(specialties)
   // Psychologue, kinésithérapeute… : ni ordonnances, ni titre de « Docteur »
@@ -221,6 +233,16 @@ export default function PatientDossier({
   const [certificates, setCertificates] = useState<{ id: string; type: string | null; title: string; motif: string | null; created_at: string }[]>([])
   const [recalls, setRecalls] = useState<Recall[]>([])
   const [documents, setDocuments] = useState<PatientDocument[]>([])
+  // Lot 4 : les gestes sensibles demandent un motif.
+  const [docARetirer, setDocARetirer] = useState<PatientDocument | null>(null)
+  const [voirRetires, setVoirRetires] = useState(false)
+  const [noteASupprimer, setNoteASupprimer] = useState<string | null>(null)
+  const [champsAMotiver, setChampsAMotiver] = useState<string[] | null>(null)
+  // Ce que la base contient pour les champs sensibles : la référence pour
+  // savoir si un enregistrement RETIRE une information (motif demandé) ou
+  // n'en ajoute qu'une (rien à demander).
+  const [cliniqueEnregistre, setCliniqueEnregistre] = useState<Record<string, unknown>>(() =>
+    Object.fromEntries(CHAMPS_SENSIBLES.map((c) => [c, (initialPatient as unknown as Record<string, unknown>)[c] ?? null])))
   const [vitals, setVitals] = useState<VitalSign[]>([])
   const [packages, setPackages] = useState<SessionPackage[]>([])
   // Actes de la branche gastro, pour la chronologie. Chargés à part : leurs
@@ -408,7 +430,7 @@ export default function PatientDossier({
     setEditConditions((prev) => prev.filter((x) => x !== e))
   }
 
-  async function saveIdentity() {
+  async function saveIdentity(motif: { motif: string; type: TypeMotif } | null = null) {
     setSaving(true)
     // Une étiquette TAPÉE mais pas encore validée est une étiquette voulue.
     // Le champ ne la posait qu'à la touche Entrée ou au clic sur une
@@ -473,7 +495,19 @@ export default function PatientDossier({
       // antécédents compris — et la perte serait silencieuse pour le médecin.
       ...(etiquettesDisponibles ? { conditions: etiquettes } : {}),
     }
-    let { error } = await supabase.from('patients').update(updates).eq('id', patient.id)
+    // Une allergie, un antécédent, un traitement qu'on EFFACE ou qu'on
+    // réécrit : le journal garde l'ancienne valeur, mais seul le praticien
+    // sait si elle était fausse ou simplement dépassée. On le lui demande
+    // avant d'enregistrer ; compléter une information ne demande rien.
+    const retires = champsRetires(cliniqueEnregistre, updates as Record<string, unknown>)
+    if (retires.length > 0 && !motif) {
+      setSaving(false)
+      setChampsAMotiver(retires)
+      return
+    }
+    const avecMotif = <T extends { setHeader: (n: string, v: string) => T }>(q: T): T =>
+      motif ? q.setHeader('x-monrdv-motif', enteteMotif(motif)) : q
+    let { error } = await avecMotif(supabase.from('patients').update(updates).eq('id', patient.id))
     // Ceinture et bretelles : le cache de schéma de PostgREST peut encore
     // ignorer la colonne juste après la migration (PGRST204), ou la connaître
     // alors que la fiche avait été lue avant (42703). Plutôt que de refuser
@@ -489,7 +523,7 @@ export default function PatientDossier({
       delete sansRecentes.family_history
       delete sansRecentes.emergency_contact
       delete sansRecentes.emergency_phone
-      const retry = await supabase.from('patients').update(sansRecentes).eq('id', patient.id)
+      const retry = await avecMotif(supabase.from('patients').update(sansRecentes).eq('id', patient.id))
       error = retry.error
       if (!error) {
         alert("Fiche enregistrée, sauf les étiquettes de pathologie, les informations d'assuré, les antécédents familiaux et le contact d'urgence : une migration n'est pas encore passée sur cette base.")
@@ -497,6 +531,7 @@ export default function PatientDossier({
     }
     setSaving(false)
     if (error) { alert('L\'enregistrement a échoué. Réessayez.'); return }
+    setCliniqueEnregistre((prev) => ({ ...prev, ...Object.fromEntries(CHAMPS_SENSIBLES.filter((c) => c in updates).map((c) => [c, (updates as Record<string, unknown>)[c] ?? null])) }))
     // Même règle que le trigger v59 : une autre adresse n'a pas rebondi.
     if (rebond && !memeAdresse(updates.email, rebond.adresse)) setRebond(null)
     // L'étiquette récupérée de la saisie en cours devient une pastille : sans
@@ -540,11 +575,33 @@ export default function PatientDossier({
     setConsultNotes((prev) => prev.map((n) => (n.id === id ? { ...n, signed_at: signedAt } : n)))
   }
   // Supprimer une note (impossible si elle est signée — protégé aussi en base)
-  async function deleteNote(id: string) {
-    if (!confirm('Supprimer cette note ?')) return
+  // Le motif est demandé d'abord (fenêtre « DemandeMotif »), puis il part
+  // avec la suppression : le journal garde la note ET la raison.
+  async function deleteNote(id: string, motif: { motif: string; type: TypeMotif }): Promise<string | void> {
     const { error } = await supabase.from('consultation_notes').delete().eq('id', id)
-    if (error) { alert('La suppression a échoué (une note signée ne peut pas être supprimée).'); return }
+      .setHeader('x-monrdv-motif', enteteMotif(motif))
+    if (error) return 'La suppression a échoué (une note signée ne peut pas être supprimée).'
     setConsultNotes((prev) => prev.filter((n) => n.id !== id))
+    setNoteASupprimer(null)
+  }
+
+  // Retirer un document du dossier (v108) : il disparaît des listes, de
+  // l'impression et de l'espace patient, mais rien n'est effacé. La base
+  // pose l'heure et l'auteur, et refuse un retrait sans motif.
+  async function retirerDocument(doc: PatientDocument, motif: { motif: string; type: TypeMotif }): Promise<string | void> {
+    const { data, error } = await supabase.from('patient_documents')
+      .update({ archive_le: new Date().toISOString(), motif_archive: motif.motif, motif_archive_type: motif.type })
+      .eq('id', doc.id).select().single()
+    if (error || !data) return messageRefusDocument(error)
+    setDocuments((prev) => prev.map((d) => (d.id === doc.id ? data : d)))
+    setDocARetirer(null)
+  }
+  async function remettreDocument(doc: PatientDocument) {
+    if (!confirm(`Remettre « ${doc.file_name} » dans le dossier ?`)) return
+    const { data, error } = await supabase.from('patient_documents')
+      .update({ archive_le: null }).eq('id', doc.id).select().single()
+    if (error || !data) { alert(messageRefusDocument(error)); return }
+    setDocuments((prev) => prev.map((d) => (d.id === doc.id ? data : d)))
   }
 
   // ── Forfaits de séances prépayées ────────────────────────────────────────
@@ -852,10 +909,14 @@ export default function PatientDossier({
     // saisir et inutilisable pour comprendre : « que s'est-il passé en mars ? »
     // obligeait à ouvrir quatre onglets et à recoller les dates de tête.
     ...(avecChronologie ? [{ cle: 'chronologie' as Onglet, titre: 'Chronologie', icone: <History className="h-4 w-4" /> }] : []),
+    // Le dernier onglet : on y vient pour vérifier, pas pour soigner. Il ne
+    // charge rien tant qu'on ne l'ouvre pas.
+    { cle: 'historique', titre: 'Historique des modifications', icone: <ScrollText className="h-4 w-4" /> },
   ]
 
   /** Où revenir après avoir établi un document : ici, l'onglet d'où l'on part. */
   const retourIci = encodeURIComponent(`/patients/${patient.id}`)
+  const { visibles: docsVisibles, retires: docsRetires } = separerDocuments(documents)
 
   // ── Deux cartes qui servent à plusieurs endroits ────────────────────────
   //
@@ -914,7 +975,7 @@ export default function PatientDossier({
               ) : (
                 <span className="flex items-center gap-1.5">
                   <button onClick={() => signNote(n.id)} className="text-[10px] text-primary-600 hover:underline">Signer</button>
-                  <button onClick={() => deleteNote(n.id)} className="text-gray-300 hover:text-red-500" title="Supprimer"><X className="h-3 w-3" /></button>
+                  <button onClick={() => setNoteASupprimer(n.id)} className="text-gray-300 hover:text-red-500" title="Supprimer"><X className="h-3 w-3" /></button>
                 </span>
               )}
             </div>
@@ -946,7 +1007,7 @@ export default function PatientDossier({
           {edition ? (
             <>
               <Button variant="outline" onClick={() => setEdition(false)}>Fermer</Button>
-              <Button onClick={saveIdentity} disabled={saving} className="shadow-sm">
+              <Button onClick={() => saveIdentity()} disabled={saving} className="shadow-sm">
                 {saved ? <span className="flex items-center gap-1.5"><Check className="h-4 w-4" /> Enregistré !</span> : <span className="flex items-center gap-1.5"><Save className="h-4 w-4" /> {saving ? 'Sauvegarde…' : 'Enregistrer la fiche'}</span>}
               </Button>
             </>
@@ -1395,15 +1456,23 @@ export default function PatientDossier({
               )}
             </div>
             {/* Ordonnances — masquées pour les professions non prescriptrices */}
+            {/* Une ordonnance corrigée n'apparaît qu'une fois, à sa dernière
+                version (v107) ; les versions précédentes s'ouvrent depuis
+                celle-ci et restent dans l'historique des modifications. */}
             {!nonPrescriber && prescriptions.length > 0 && (
               <div className={sec}>
-                <div className={secTitle}><span className="flex items-center gap-1.5"><Pill className="h-4 w-4" /> Ordonnances ({prescriptions.length})</span></div>
+                <div className={secTitle}><span className="flex items-center gap-1.5"><Pill className="h-4 w-4" /> Ordonnances ({dernieresVersions(prescriptions).length})</span></div>
                 <ul className="space-y-1.5">
-                  {prescriptions.map((p) => (
+                  {dernieresVersions(prescriptions).map((p) => (
                     <li key={p.id} className="flex items-center justify-between gap-2 text-sm">
-                      <button onClick={() => window.open(`/ordonnance/p/${p.id}`, '_blank')} className="text-gray-700 hover:text-primary-600 truncate text-left flex-1">
+                      <button onClick={() => window.open(`/ordonnance/p/${p.id}`, '_blank')} className={`hover:text-primary-600 truncate text-left flex-1 ${statutDe(p) === 'annulee' ? 'text-gray-400 line-through' : 'text-gray-700'}`}>
                         <span className="text-gray-400">{formatDateShort(p.created_at)} · </span>{(p.content ?? '').split('\n').filter(Boolean)[0] || 'Ordonnance'}
                       </button>
+                      {pastille(p) && (
+                        <span className={`text-[10px] font-medium rounded px-1.5 py-0.5 shrink-0 ${statutDe(p) === 'annulee' ? 'bg-red-50 text-red-700' : statutDe(p) === 'brouillon' ? 'bg-amber-50 text-amber-800' : 'bg-gray-100 text-gray-600'}`}>
+                          {pastille(p)}
+                        </span>
+                      )}
                       <button onClick={() => renewPrescription(p)} title="Repartir de cette ordonnance pour en écrire une nouvelle" className="text-primary-500 hover:text-primary-700 shrink-0"><RefreshCw className="h-3.5 w-3.5" /></button>
                     </li>
                   ))}
@@ -2012,6 +2081,14 @@ export default function PatientDossier({
             </div>
           )}
 
+          {onglet === 'historique' && (
+            <HistoriqueModifications
+              patientId={patient.id}
+              retour={`/patients/${patient.id}`}
+              ordonnanceInitiale={ordonnanceHistorique}
+            />
+          )}
+
           {onglet === 'dossier' && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
               <div className="space-y-4">
@@ -2049,7 +2126,7 @@ export default function PatientDossier({
             </div>
             {/* Documents */}
             <div className={sec}>
-              <div className={secTitle}><span className="flex items-center gap-1.5"><Paperclip className="h-4 w-4" /> Documents ({documents.length})</span>
+              <div className={secTitle}><span className="flex items-center gap-1.5"><Paperclip className="h-4 w-4" /> Documents ({docsVisibles.length})</span>
                 <label className="text-xs font-medium text-primary-600 cursor-pointer hover:text-primary-700">{uploadingDoc ? '…' : '＋ Ajouter'}<input type="file" className="hidden" onChange={uploadDocument} disabled={uploadingDoc} /></label>
               </div>
 
@@ -2068,7 +2145,7 @@ export default function PatientDossier({
                 </div>
               )}
 
-              {estGastro && documents.length > 0 && (
+              {estGastro && docsVisibles.length > 0 && (
                 <div className="flex flex-wrap gap-1 mb-2 pt-2 border-t border-gray-50">
                   {([['tout', 'Tout'], ...CATEGORIES_DOCUMENT.map((c) => [c.cle, c.label] as const)] as const).map(([cle, label]) => (
                     <button key={cle} type="button" onClick={() => setFiltreCategorie(cle as CategorieDocument | 'tout')}
@@ -2079,19 +2156,51 @@ export default function PatientDossier({
                 </div>
               )}
 
-              {documents.length === 0 ? <p className="text-xs text-gray-400 italic">Analyses, radios, ordonnances scannées… (max 10 Mo)</p> : (
+              {docsVisibles.length === 0 ? <p className="text-xs text-gray-400 italic">Analyses, radios, ordonnances scannées… (max 10 Mo)</p> : (
                 <ul className="space-y-1.5">
-                  {documents
+                  {docsVisibles
                     .filter((d) => !estGastro || filtreCategorie === 'tout' || (d.categorie ?? 'autre') === filtreCategorie)
                     .map((d) => (
                     <li key={d.id}>
-                      <button onClick={() => downloadDocument(d)} className="text-sm text-primary-600 hover:underline truncate flex items-center gap-1.5 w-full text-left"><Download className="h-3.5 w-3.5 shrink-0" /> {d.file_name}</button>
+                      <div className="flex items-center gap-2 group">
+                        <button onClick={() => downloadDocument(d)} className="text-sm text-primary-600 hover:underline truncate flex items-center gap-1.5 min-w-0 flex-1 text-left"><Download className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">{d.file_name}</span></button>
+                        {/* Retirer, jamais effacer : le document reste
+                            consultable plus bas, avec la raison. */}
+                        <button onClick={() => setDocARetirer(d)} className="text-[11px] text-gray-300 hover:text-red-500 shrink-0" title="Retirer ce document du dossier">Retirer</button>
+                      </div>
                       {estGastro && d.categorie && (
                         <span className="text-[10px] text-gray-400 ml-5">{CATEGORIES_DOCUMENT.find((c) => c.cle === d.categorie)?.label}</span>
                       )}
                     </li>
                   ))}
                 </ul>
+              )}
+
+              {/* Les documents retirés : hors de la vue, jamais hors du dossier. */}
+              {docsRetires.length > 0 && (
+                <div className="mt-3 pt-2 border-t border-gray-50">
+                  <button onClick={() => setVoirRetires((v) => !v)} className="text-[11px] font-medium text-gray-500 hover:text-primary-600">
+                    {voirRetires ? 'Masquer' : 'Voir'} les documents retirés ({docsRetires.length})
+                  </button>
+                  {voirRetires && (
+                    <ul className="mt-2 space-y-2">
+                      {docsRetires.map((d) => (
+                        <li key={d.id} className="text-xs bg-gray-50 rounded-lg px-2.5 py-2">
+                          <span className="block text-gray-500 line-through truncate">{d.file_name}</span>
+                          <span className="block text-gray-500">
+                            Retiré{d.archive_le ? ` le ${new Date(d.archive_le).toLocaleDateString('fr-FR')}` : ''}
+                            {d.archive_par_nom ? ` par ${d.archive_par_nom}` : ''}
+                          </span>
+                          {d.motif_archive && <span className="block text-gray-700">Motif : {d.motif_archive}</span>}
+                          <span className="flex gap-3 mt-1">
+                            <button onClick={() => downloadDocument(d)} className="text-primary-600 hover:underline">Ouvrir</button>
+                            <button onClick={() => remettreDocument(d)} className="text-primary-600 hover:underline">Remettre dans le dossier</button>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               )}
             </div>
               </div>
@@ -2102,6 +2211,43 @@ export default function PatientDossier({
           )}
         </>
       )}
+
+      {/* ── Les motifs des gestes sensibles (lot 4) ───────────────────── */}
+      <DemandeMotif
+        ouvert={!!docARetirer}
+        titre="Retirer ce document du dossier"
+        explication={docARetirer && (
+          <>« {docARetirer.file_name} » n’apparaîtra plus dans le dossier, à l’impression ni dans l’espace patient.
+          Il n’est pas effacé : vous pourrez le remettre à tout moment.</>
+        )}
+        choix={MOTIFS_RETRAIT_DOCUMENT}
+        libelleAction="Retirer le document"
+        danger
+        onValider={(m) => retirerDocument(docARetirer!, m)}
+        onFermer={() => setDocARetirer(null)}
+      />
+      <DemandeMotif
+        ouvert={!!noteASupprimer}
+        titre="Supprimer cette note"
+        explication="La note disparaît du dossier. Son texte reste dans l’historique des modifications, avec la raison."
+        choix={MOTIFS_SUPPRESSION_NOTE}
+        libelleAction="Supprimer la note"
+        danger
+        onValider={(m) => deleteNote(noteASupprimer!, m)}
+        onFermer={() => setNoteASupprimer(null)}
+      />
+      <DemandeMotif
+        ouvert={!!champsAMotiver}
+        titre="Pourquoi retirer cette information ?"
+        explication={champsAMotiver && (
+          <>Vous effacez ou réécrivez : <strong>{champsAMotiver.map(libelleChampSensible).join(', ')}</strong>.
+          L’ancienne valeur reste dans l’historique ; dites si elle n’est plus d’actualité ou si elle était erronée.</>
+        )}
+        choix={MOTIFS_INFO_CLINIQUE}
+        libelleAction="Enregistrer la fiche"
+        onValider={async (m) => { setChampsAMotiver(null); await saveIdentity(m) }}
+        onFermer={() => setChampsAMotiver(null)}
+      />
     </div>
   )
 }

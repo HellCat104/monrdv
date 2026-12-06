@@ -189,6 +189,16 @@ export interface Prescription {
   appointment_id?: string | null
   content: string
   created_at: string
+  // Versions (v107) — absentes avant la migration.
+  statut?: 'brouillon' | 'finalisee' | 'remplacee' | 'annulee' | null
+  version?: number | null
+  racine_id?: string | null
+  remplace_id?: string | null
+  motif_correction?: string | null
+  finalisee_le?: string | null
+  finalisee_par_nom?: string | null
+  annulee_le?: string | null
+  motif_annulation?: string | null
 }
 
 // Certificat médical émis (contenu figé à l'émission — archive)
@@ -368,6 +378,8 @@ export interface Appointment {
   consent_at?: string | null
   walk_in?: boolean | null      // patient sans RDV ajouté à la file du jour
   queue_status?: string | null  // salle d'attente : arrive | en_consultation | parti
+  /** Passe devant toute la file, chez l'accueil comme chez le médecin. */
+  urgent?: boolean | null
   /** Heures posées par la BASE (déclencheur trg_horodate_file, v76), jamais par
    *  l'application : quatre chemins écrivent `queue_status`, un seul oubli
    *  rendrait la durée d'attente affichée fausse. Absentes tant que la v76
@@ -413,6 +425,12 @@ export interface PatientDocument {
    *  on ne reclasse pas à la place du praticien. */
   categorie?: CategorieDocument | null
   created_at: string
+  /** Retiré du dossier (v108) : la ligne et le fichier restent, avec qui,
+   *  quand et pourquoi. NULL = visible. */
+  archive_le?: string | null
+  archive_par_nom?: string | null
+  motif_archive?: string | null
+  motif_archive_type?: string | null
 }
 
 // Ce qu'un dossier reçoit de l'extérieur. Rangés dans une seule liste de noms

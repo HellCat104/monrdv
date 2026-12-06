@@ -41,6 +41,7 @@ import DossierDeConsultation, { type DonneesDossier } from '@/components/consult
 import ResumePatient from '@/components/dashboard/ResumePatient'
 import { preparerUn } from '@/lib/preparation-serveur'
 import { RUBRIQUES_GENERALISTE, TRAMES_GENERALISTE, COLONNES_FACULTATIVES_GENERALISTE } from '@/lib/generaliste'
+import { lireSansRetires } from '@/lib/motifs-dossier'
 
 /** D'où l'on vient. Une adresse du site, jamais une URL externe : un `back`
  *  venu de la barre d'adresse ne doit pas pouvoir servir de tremplin. */
@@ -125,9 +126,12 @@ export default async function PageConsultationGeneraliste({
     supabase.from('consultations').select('id, date_consultation, motif, diagnostic, statut')
       .eq('doctor_id', doctor.id).eq('patient_id', patient.id)
       .order('date_consultation', { ascending: false }).limit(15),
-    supabase.from('patient_documents').select('id, file_name, file_path, categorie, created_at')
-      .eq('doctor_id', doctor.id).eq('patient_id', patient.id)
-      .order('created_at', { ascending: false }).limit(20),
+    lireSansRetires((f) => {
+      let q = supabase.from('patient_documents').select('id, file_name, file_path, categorie, created_at')
+        .eq('doctor_id', doctor.id).eq('patient_id', patient.id)
+      if (f) q = q.is('archive_le', null)
+      return q.order('created_at', { ascending: false }).limit(20)
+    }),
     supabase.from('vaccinations').select('id, libelle, administre_le, rappel_le')
       .eq('patient_id', patient.id).order('administre_le', { ascending: false }),
     supabase.from('prescriptions').select('id, content, created_at')

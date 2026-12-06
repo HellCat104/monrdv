@@ -144,3 +144,30 @@ export function resumeEchange(a: {
   if (a.reprogrammer_jours != null) morceaux.push(`à revoir dans ${a.reprogrammer_jours} j`)
   return morceaux.length > 0 ? morceaux.join(' · ') : null
 }
+
+/** L'ORDRE DE LA FILE, le même sur tous les écrans du cabinet.
+ *
+ *  Il y en avait trois : le bandeau du médecin par heure d'arrivée, la liste
+ *  de l'accueil par urgence puis heure de rendez-vous, la vue en cases par
+ *  heure de rendez-vous seule. Quand le médecin appelait « le suivant », la
+ *  carte désignée n'était donc ni celui qui attendait depuis le plus
+ *  longtemps, ni l'urgence.
+ *
+ *  La règle : l'urgence d'abord ; puis, parmi les patients arrivés, l'ordre
+ *  d'arrivée ; à défaut d'heure d'arrivée, l'heure du rendez-vous. */
+export function ordreFile<T extends {
+  urgent?: boolean | null
+  queue_arrived_at?: string | null
+  time?: string | null
+}>(liste: T[]): T[] {
+  return [...liste].sort((x, y) => {
+    const u = Number(!!y.urgent) - Number(!!x.urgent)
+    if (u !== 0) return u
+    const ax = x.queue_arrived_at ?? null
+    const ay = y.queue_arrived_at ?? null
+    if (ax && ay && ax !== ay) return ax < ay ? -1 : 1
+    if (ax && !ay) return -1
+    if (!ax && ay) return 1
+    return String(x.time ?? '').localeCompare(String(y.time ?? ''))
+  })
+}

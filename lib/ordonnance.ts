@@ -3,6 +3,7 @@ import { isDentalDoctor } from '@/lib/dental'
 import { CATEGORIES_MODELE, rendreModele } from '@/lib/gastro'
 import { CATEGORIES_MODELE_DENTAIRE } from '@/lib/dentaire'
 import type { LigneOrdonnance } from '@/types'
+import { statutDe, type StatutOrdonnance, type VersionOrdonnance } from '@/lib/ordonnance-versions'
 
 // Aides ordonnance : lignes récemment prescrites par le médecin (auto-apprentissage).
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -11,6 +12,9 @@ export async function getRecentPrescriptionLines(supabase: any, doctorId: string
     .from('prescriptions')
     .select('content')
     .eq('doctor_id', doctorId)
+    // Une ordonnance annulée l'a souvent été pour une erreur : ses lignes ne
+    // doivent pas revenir en suggestion (v107).
+    .neq('statut', 'annulee')
     .order('created_at', { ascending: false })
     .limit(30)
 
@@ -62,6 +66,50 @@ export async function getOrdonnanceAReprendre(
   return { content: String(data.content), created_at: String(data.created_at) }
 }
 
+
+// ── LES VERSIONS (v107) ─────────────────────────────────────────────────────
+//
+// Ce que l'éditeur doit savoir d'une ordonnance au-delà de son texte : son
+// statut, sa version, et ses voisines (la version qu'elle corrige, celle qui
+// la remplace). Lu en `*` : sans la v107, les colonnes manquent et
+// l'ordonnance se lit comme un brouillon, sans planter.
+
+export interface InfosVersion {
+  statut: StatutOrdonnance
+  version: number
+  motif_correction: string | null
+  finalisee_le: string | null
+  finalisee_par_nom: string | null
+  annulee_le: string | null
+  motif_annulation: string | null
+  precedente: { id: string; created_at: string; version: number } | null
+  suivante: { id: string; version: number; statut: StatutOrdonnance } | null
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function chargerInfosVersion(supabase: any, doctorId: string, o: VersionOrdonnance): Promise<InfosVersion> {
+  const [prec, suiv] = await Promise.all([
+    o.remplace_id
+      ? supabase.from('prescriptions').select('id, created_at, version')
+          .eq('id', o.remplace_id).eq('doctor_id', doctorId).maybeSingle()
+      : Promise.resolve({ data: null }),
+    o.statut
+      ? supabase.from('prescriptions').select('id, version, statut')
+          .eq('remplace_id', o.id).eq('doctor_id', doctorId).maybeSingle()
+      : Promise.resolve({ data: null }),
+  ])
+  return {
+    statut: statutDe(o),
+    version: o.version ?? 1,
+    motif_correction: o.motif_correction ?? null,
+    finalisee_le: o.finalisee_le ?? null,
+    finalisee_par_nom: o.finalisee_par_nom ?? null,
+    annulee_le: o.annulee_le ?? null,
+    motif_annulation: o.motif_annulation ?? null,
+    precedente: prec?.data ? { id: prec.data.id, created_at: prec.data.created_at, version: prec.data.version ?? 1 } : null,
+    suivante: suiv?.data ? { id: suiv.data.id, version: suiv.data.version ?? 2, statut: statutDe(suiv.data) } : null,
+  }
+}
 
 // ── LES MODÈLES D'ORDONNANCE ────────────────────────────────────────────────
 //

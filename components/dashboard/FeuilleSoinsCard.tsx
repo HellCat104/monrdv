@@ -36,6 +36,7 @@ import { ORGANISMES, organismePour, imprimeDisponible, imprimeTraits, aValeurCle
 import { alertesFeuille, type AlerteFeuille } from '@/lib/feuille-regles'
 import type { ImageDentaire } from '@/lib/imagerie'
 import { AlertTriangle, ChevronDown, FileSpreadsheet, Info, Plus, Printer, Trash2, XCircle } from 'lucide-react'
+import { lireSansRetires } from '@/lib/motifs-dossier'
 
 const inputCls = 'text-xs border border-gray-200 rounded-lg px-2 py-1.5'
 
@@ -352,11 +353,15 @@ export default function FeuilleSoinsCard({
    *  qui n'affirme rien : `alertesFeuille` ne conclut à la radio manquante que
    *  sur une imagerie réellement présente. */
   async function chargerCliches() {
-    const { data, error } = await createClient()
-      .from('patient_documents')
-      .select('id, file_path, file_name, file_type, file_size, created_at, dents, type_image, date_examen')
-      .eq('patient_id', patientId)
-      .not('type_image', 'is', null)
+    const { data, error } = await lireSansRetires((f) => {
+      let q = createClient()
+        .from('patient_documents')
+        .select('id, file_path, file_name, file_type, file_size, created_at, dents, type_image, date_examen')
+        .eq('patient_id', patientId)
+        .not('type_image', 'is', null)
+      if (f) q = q.is('archive_le', null)
+      return q
+    })
     if (!error) setImagesLues((data ?? []) as ImageDentaire[])
   }
 

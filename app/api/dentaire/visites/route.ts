@@ -74,7 +74,8 @@ export async function GET(req: NextRequest) {
     ctx.supabase.from('patient_documents')
       .select('id, file_path, file_name, file_type, file_size, created_at, dents, type_image, date_examen, appointment_id')
       .eq('doctor_id', ctx.doctor.id).eq('patient_id', patientId)
-      .not('type_image', 'is', null).limit(300),
+      // Retirés (v108) exclus ; sans la v108, le repli sans filtre est exact.
+      .not('type_image', 'is', null).is('archive_le', null).limit(300),
     ctx.supabase.from('prescriptions')
       .select('id, appointment_id').eq('doctor_id', ctx.doctor.id).eq('patient_id', patientId).in('appointment_id', ids),
   ])

@@ -4,7 +4,7 @@
 // e-mail seule (patients_contact).
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/server'
-import { getStaffContext } from '@/lib/cabinet'
+import { getStaffContext, acteurSecretaire } from '@/lib/cabinet'
 import { allVitalDefs, resolveEnabledVitals, type VitalDef } from '@/types'
 import { logAccesDossier } from '@/lib/audit'
 
@@ -72,8 +72,11 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
 
   let prescriptions: unknown[] = []
   if (ctx.permissions.prescriptions_view) {
+    // Les brouillons du médecin ne regardent pas l'accueil : seules les
+    // ordonnances finalisées (et leur sort : remplacée, annulée) — v107.
     const { data } = await admin.from('prescriptions')
-      .select('id, content, created_at').eq('patient_id', patient.id).order('created_at', { ascending: false })
+      .select('id, content, created_at, statut, version').eq('patient_id', patient.id)
+      .neq('statut', 'brouillon').order('created_at', { ascending: false })
     prescriptions = data ?? []
   }
 
@@ -138,7 +141,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   if (!ctx) return NextResponse.json({ error: 'Non autorisé' }, { status: 401 })
   if (!ctx.permissions.vitals_entry) return NextResponse.json({ error: 'Permission manquante (constantes)' }, { status: 403 })
 
-  const admin = createAdminClient()
+  // L'auteur des constantes, pour le journal médical : la secrétaire.
+  const admin = createAdminClient(acteurSecretaire(ctx))
   const { data: patient } = await admin.from('patients')
     .select('id').eq('id', params.id).eq('doctor_id', ctx.doctor.id).maybeSingle()
   if (!patient) return NextResponse.json({ error: 'Patient introuvable' }, { status: 404 })

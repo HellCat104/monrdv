@@ -18,6 +18,7 @@ import {
   type SyntheseDentaire, type RdvLu, type ConsultationLue, type PlanLu,
 } from '@/lib/espace-dentaire'
 import type { ImageDentaire } from '@/lib/imagerie'
+import { lireSansRetires } from '@/lib/motifs-dossier'
 
 type Lignes = Record<string, unknown>[]
 
@@ -67,11 +68,14 @@ export async function chargerEspaceDentaire(
       .eq('doctor_id', doctorId).eq('patient_id', patient.id)
       .neq('status', 'annule')
       .order('created_at', { ascending: false }).limit(20)),
-    lire(supabase.from('patient_documents')
-      .select('id, file_path, file_name, file_type, file_size, created_at, dents, type_image, date_examen')
-      .eq('doctor_id', doctorId).eq('patient_id', patient.id)
-      .not('type_image', 'is', null)
-      .order('created_at', { ascending: false }).limit(IMAGES_RECENTES)),
+    lire(lireSansRetires((f) => {
+      let q = supabase.from('patient_documents')
+        .select('id, file_path, file_name, file_type, file_size, created_at, dents, type_image, date_examen')
+        .eq('doctor_id', doctorId).eq('patient_id', patient.id)
+        .not('type_image', 'is', null)
+      if (f) q = q.is('archive_le', null)
+      return q.order('created_at', { ascending: false }).limit(IMAGES_RECENTES)
+    })),
   ])
 
   const rdvs: RdvLu[] = rdvRows.map((r) => {

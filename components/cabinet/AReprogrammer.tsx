@@ -22,22 +22,27 @@ interface Consigne {
   patient?: { first_name?: string; last_name?: string; phone?: string | null } | null
 }
 
-export default function AReprogrammer({ peutSolder = true }: { peutSolder?: boolean }) {
+export default function AReprogrammer({ peutSolder = true, medecin = false }: {
+  peutSolder?: boolean
+  /** Affiché dans la salle d'attente du médecin : mêmes routes, à son nom. */
+  medecin?: boolean
+}) {
   const [consignes, setConsignes] = useState<Consigne[]>([])
+  const suffixe = medecin ? '?en_tant_que=medecin' : ''
 
   const charger = useCallback(async () => {
     try {
-      const res = await fetch('/api/cabinet/reprogrammer')
+      const res = await fetch(`/api/cabinet/reprogrammer${suffixe}`)
       if (!res.ok) return
       const d = await res.json()
       setConsignes(d.consignes ?? [])
     } catch { /* la migration manque, ou le réseau : l'encart n'existe pas */ }
-  }, [])
+  }, [suffixe])
 
   useEffect(() => { charger() }, [charger])
 
   async function solder(id: string) {
-    const res = await fetch('/api/cabinet/appointments', {
+    const res = await fetch(`/api/cabinet/appointments${suffixe}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, reprogrammer_jours: null }),

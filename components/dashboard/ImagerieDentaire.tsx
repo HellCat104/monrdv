@@ -73,6 +73,9 @@ export default function ImagerieDentaire({
       .select(`${COLONNES}, appointment_id`)
       .eq('patient_id', patientId)
       .not('type_image', 'is', null)
+      // Retirés du dossier (v108) exclus. Sans la v108 la requête échoue, et
+      // le repli sans filtre est exact : rien n'a pu être retiré.
+      .is('archive_le', null)
       .order('created_at', { ascending: false })
     if (error) {
       const repli = await supabase

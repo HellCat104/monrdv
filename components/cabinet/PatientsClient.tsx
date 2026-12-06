@@ -444,8 +444,13 @@ export default function PatientsClient({ permissions }: { permissions: StaffPerm
                     <div className="space-y-2">
                       {(detail.prescriptions as Row[]).map((pr) => (
                         <div key={pr.id} className="border border-gray-100 rounded-lg p-2.5">
-                          <p className="text-[11px] text-gray-400 mb-1">{formatDateFr(pr.created_at)}</p>
-                          <p className="whitespace-pre-wrap text-gray-700">{pr.content}</p>
+                          <p className="text-[11px] text-gray-400 mb-1">
+                            {formatDateFr(pr.created_at)}
+                            {pr.statut === 'annulee' && <span className="ml-2 font-semibold text-red-700">Annulée</span>}
+                            {pr.statut === 'remplacee' && <span className="ml-2 font-semibold text-amber-800">Version remplacée — ne pas délivrer</span>}
+                            {pr.statut === 'finalisee' && Number(pr.version) > 1 && <span className="ml-2">Version {String(pr.version)}</span>}
+                          </p>
+                          <p className={`whitespace-pre-wrap ${pr.statut === 'annulee' || pr.statut === 'remplacee' ? 'text-gray-400 line-through' : 'text-gray-700'}`}>{pr.content}</p>
                         </div>
                       ))}
                     </div>

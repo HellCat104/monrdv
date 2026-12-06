@@ -1,6 +1,7 @@
 // Génération du dossier patient (récapitulatif PDF ou HTML + fichiers réels).
 // Partagé entre l'export d'un seul patient et l'export groupé (sélection).
 import PDFDocument from 'pdfkit'
+import { etiquetteDossier } from '@/lib/ordonnance-versions'
 import { formatDateFr, formatDateShort, formatTime } from '@/lib/utils'
 import { allVitalDefs, type VitalDef } from '@/types'
 import { summarizeTeeth, normalizeTeeth, stateColors, statesLabel, toothFaces, DENTAL_STATES, FDI_UPPER, FDI_LOWER, FDI_UPPER_LAIT, FDI_LOWER_LAIT, estDentDeLait, type DentalTeeth } from '@/lib/dental'
@@ -69,7 +70,8 @@ async function fetchDossierData(supabase: any, doctor: DossierDoctor & { id: str
   const prescriptions = presRes.data ?? []
   const certificates = certRes.data ?? []
   const vitals = vitalsRes.data ?? []
-  const documents = docsRes.data ?? []
+  // Les documents retirés du dossier (v108) ne partent pas dans l'export.
+  const documents = (docsRes.data ?? []).filter((d: { archive_le?: string | null }) => !d.archive_le)
   // Le jsonb peut être à l'ancien format (un seul état, en chaîne) : on normalise
   // une fois ici, tout le rendu en aval travaille sur des tableaux d'états.
   const dentalTeeth = normalizeTeeth(dentalRes.data?.teeth)
@@ -299,7 +301,7 @@ function renderDossierPDF(doctor: DossierDoctor, d: DossierData, logo: Buffer | 
     section(`Ordonnances (${prescriptions.length})`)
     if (prescriptions.length === 0) { doc.fillColor(C.muted).fontSize(10).text('Aucune.', M, doc.y); doc.x = M }
     else for (const p of prescriptions) {
-      const meta = `${formatDateFr(p.created_at)}${p.appointment_id && aptLabel.get(p.appointment_id) ? ` · RDV du ${aptLabel.get(p.appointment_id)}` : ''}`
+      const meta = `${formatDateFr(p.created_at)}${p.appointment_id && aptLabel.get(p.appointment_id) ? ` · RDV du ${aptLabel.get(p.appointment_id)}` : ''}${etiquetteDossier(p)}`
       block(meta, String(p.content ?? ''), true)
     }
 
@@ -509,7 +511,7 @@ ${appointments.map((a: Row) => `<tr><td>${esc(formatDateShort(a.date))} ${esc(fo
 ${notes.length === 0 ? '<p class="muted">Aucune.</p>' : notes.map((n: Row) => `<div class="block"><span class="tag">${esc(formatDateFr(n.created_at))}${n.appointment_id && aptLabel.get(n.appointment_id) ? ' · RDV du ' + esc(aptLabel.get(n.appointment_id)) : ''}${n.signed_at ? ' · signée' : ''}</span><br>${esc(n.note).replace(/\n/g, '<br>')}</div>`).join('')}
 
 <h2>Ordonnances (${prescriptions.length})</h2>
-${prescriptions.length === 0 ? '<p class="muted">Aucune.</p>' : prescriptions.map((p: Row) => `<div class="block" style="border:1px solid #e5e7eb;border-radius:6px;padding:8px"><span class="tag">${esc(formatDateFr(p.created_at))}${p.appointment_id && aptLabel.get(p.appointment_id) ? ' · RDV du ' + esc(aptLabel.get(p.appointment_id)) : ''}</span><br>${esc(p.content).replace(/\n/g, '<br>')}</div>`).join('')}
+${prescriptions.length === 0 ? '<p class="muted">Aucune.</p>' : prescriptions.map((p: Row) => `<div class="block" style="border:1px solid #e5e7eb;border-radius:6px;padding:8px"><span class="tag">${esc(formatDateFr(p.created_at))}${p.appointment_id && aptLabel.get(p.appointment_id) ? ' · RDV du ' + esc(aptLabel.get(p.appointment_id)) : ''}${esc(etiquetteDossier(p))}</span><br>${esc(p.content).replace(/\n/g, '<br>')}</div>`).join('')}
 
 ${certificates.length > 0 ? `<h2>Certificats émis (${certificates.length})</h2>${certificates.map((ct: Row) => `<div class="block" style="border:1px solid #e5e7eb;border-radius:6px;padding:8px"><span class="tag">${esc(formatDateFr(ct.created_at))} · ${esc(ct.title)}${ct.motif ? ' · motif : ' + esc(ct.motif) : ''}</span><br>${esc(ct.content).replace(/\n/g, '<br>')}</div>`).join('')}` : ''}
 

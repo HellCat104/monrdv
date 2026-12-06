@@ -12,7 +12,7 @@
 // change, les deux écrans annonceraient au patient des montants différents.
 import { useCallback, useEffect, useState } from 'react'
 import { getNowInMaroc, formatTime, minutesDepuis, APPEL_VALIDE_MIN } from '@/lib/utils'
-import { etatPatient, resumeEchange, sortiDuCircuit } from '@/lib/file-attente'
+import { etatPatient, resumeEchange, sortiDuCircuit, ordreFile } from '@/lib/file-attente'
 import { useRafraichissement } from '@/lib/rafraichissement'
 import BoutonsFile from '@/components/cabinet/BoutonsFile'
 import { format } from 'date-fns'
@@ -22,6 +22,8 @@ import AReprogrammer from '@/components/cabinet/AReprogrammer'
 import type { StaffPermissions, ConsultationType } from '@/types'
 import { Armchair, BellRing, ChevronDown, Banknote, FileText } from 'lucide-react'
 import TableauFile from '@/components/cabinet/TableauFile'
+import PanneauAccueil from '@/components/dashboard/PanneauAccueil'
+import { Play } from 'lucide-react'
 
 /** La vue choisie survit au rechargement : un écran qu'on rouvre vingt fois
  *  par jour ne doit pas redemander son réglage à chaque fois. Stocké dans le
@@ -32,7 +34,24 @@ const CLE_VUE = 'monrdv.attente.vue'
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Apt = Record<string, any>
 
-export default function WaitingRoomClient() {
+/**
+ * `medecin` : la même salle, vue depuis le cabinet du médecin (menu
+ * « Salle d'attente »). Mêmes données, mêmes gestes ; seuls changent ce qui
+ * n'a pas de sens chez lui — le bandeau « le médecin demande le suivant »
+ * et le bouton pour écrire au médecin, remplacé par celui qui écrit à
+ * l'accueil — et ce qui lui est propre : ouvrir la consultation.
+ */
+export default function WaitingRoomClient({
+  role = 'secretaire', consultationsOuvertes = false,
+}: {
+  role?: 'secretaire' | 'medecin'
+  /** Forfait Cabinet complet : le médecin ouvre la consultation d'ici. */
+  consultationsOuvertes?: boolean
+} = {}) {
+  const medecin = role === 'medecin'
+  // Les routes de l'accueil servent les deux postes ; le médecin le dit.
+  const suffixe = medecin ? '&en_tant_que=medecin' : ''
+  const [doctorId, setDoctorId] = useState<string | null>(null)
   const [appts, setAppts] = useState<Apt[]>([])
   const [loading, setLoading] = useState(true)
   const [replieOuvert, setReplieOuvert] = useState(false)
@@ -60,7 +79,7 @@ export default function WaitingRoomClient() {
   }
 
   const load = useCallback(async () => {
-    const res = await fetch(`/api/cabinet/appointments?date=${today}`)
+    const res = await fetch(`/api/cabinet/appointments?date=${today}${suffixe}`)
     if (res.ok) {
       const d = await res.json()
       setAppts((d.appointments ?? []).filter((a: Apt) => a.status !== 'cancelled'))
@@ -69,10 +88,11 @@ export default function WaitingRoomClient() {
       setPermissions(d.permissions ?? null)
       setTypes(d.consultationTypes ?? [])
       if (d.doctorName) setDoctorName(d.doctorName)
+      if (d.doctorId) setDoctorId(d.doctorId)
       setMaintenant(getNowInMaroc())
     }
     setLoading(false)
-  }, [today])
+  }, [today, suffixe])
 
   useEffect(() => { load() }, [load])
   // La file bouge tout le temps, et c'est l'écran qu'elle garde ouvert :
@@ -80,7 +100,7 @@ export default function WaitingRoomClient() {
   useRafraichissement(load)
 
   async function patch(id: string, champs: Record<string, unknown>) {
-    const res = await fetch('/api/cabinet/appointments', {
+    const res = await fetch(`/api/cabinet/appointments${medecin ? '?en_tant_que=medecin' : ''}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, ...champs }),
@@ -102,12 +122,16 @@ export default function WaitingRoomClient() {
   // Sans la permission « présences », le serveur refusera d'effacer l'appel :
   // montrer la bannière mènerait à un bouton « C'est fait » qui alerte et ne
   // fait rien, sans autre moyen de la faire taire.
-  const appels = !permissions?.mark_attendance ? [] : appts.filter((a) => {
+  // Chez le médecin, l'appel est le sien : il n'a pas à se l'annoncer.
+  const appels = medecin || !permissions?.mark_attendance ? [] : appts.filter((a) => {
     const m = minutesDepuis(a.appel_suivant_le)
     return m != null && m <= APPEL_VALIDE_MIN
   })
 
-  const waiting = appts.filter((a) => a.queue_status === 'arrive')
+  // Un seul ordre de file pour tout le cabinet (lib/file-attente) : urgences,
+  // puis ordre d'arrivée. C'est aussi celui que suit la carte désignée
+  // quand le médecin appelle le suivant.
+  const waiting = ordreFile(appts.filter((a) => a.queue_status === 'arrive'))
   const inConsult = appts.filter((a) => a.queue_status === 'en_consultation')
 
   // Un écran qui s'appelle « salle d'attente » doit montrer QUI EST ENCORE LÀ.
@@ -118,16 +142,14 @@ export default function WaitingRoomClient() {
   // Les autres ne sont pas effacés — ils se replient. Elle a encore besoin de
   // pointer quelqu'un qu'elle avait oublié, ou de corriger une erreur.
   // Les urgences passent devant. Un patient marqué urgent n'attend pas son
-  // tour : c'est tout l'intérêt de l'avoir coché au téléphone.
-  const dAbordLesUrgences = (l: Apt[]) =>
-    [...l].sort((x, y) => Number(!!y.urgent) - Number(!!x.urgent))
-
-  const presents = dAbordLesUrgences(
+  // tour : c'est tout l'intérêt de l'avoir coché au téléphone. Puis l'ordre
+  // d'arrivée (ordreFile, le même sur tous les écrans).
+  const presents = ordreFile(
     appts.filter((a) => a.queue_status === 'arrive' || a.queue_status === 'en_consultation'))
   // Ceux qu'on attend encore : pas encore pointés, ou notés en retard. Les
   // patients repartis n'ont plus rien à faire sur cet écran — c'est du passé,
   // et la journée d'un cabinet en accumule vite trente.
-  const aVenir = dAbordLesUrgences(appts.filter((a) => !a.queue_status))
+  const aVenir = ordreFile(appts.filter((a) => !a.queue_status))
   // Les repartis restent atteignables, derrière un second repli : sans eux, un
   // « Parti » cliqué par erreur serait définitif, l'agenda n'ayant plus de
   // boutons de pointage sur un patient déjà passé.
@@ -157,7 +179,7 @@ export default function WaitingRoomClient() {
       {/* Les consignes du médecin encore ouvertes, toutes dates confondues :
           c'est le seul endroit du cabinet où une consigne d'hier reste
           visible. Elle rend null quand il n'y en a pas. */}
-      <AReprogrammer peutSolder={!!permissions?.mark_attendance} />
+      <AReprogrammer peutSolder={!!permissions?.mark_attendance} medecin={medecin} />
 
       <div className="flex items-center justify-between flex-wrap gap-2">
         {/* Le rôle de l'écran, écrit. Deux écrans qui se ressemblent et dont
@@ -167,7 +189,11 @@ export default function WaitingRoomClient() {
           <h1 className="text-xl font-bold text-gray-900 flex items-center gap-2">
             <Armchair className="h-5 w-5 text-primary-500" /> Salle d&apos;attente
           </h1>
-          <p className="text-xs text-gray-500 mt-0.5">Votre poste : qui est là, qui entre, qui règle.</p>
+          <p className="text-xs text-gray-500 mt-0.5">
+            {medecin
+              ? 'La même salle que votre accueil, en direct : qui est là, qui entre, qui règle.'
+              : 'Votre poste : qui est là, qui entre, qui règle.'}
+          </p>
         </div>
         <div className="flex items-center gap-3 text-xs text-gray-500">
           <span><b className="text-blue-600">{waiting.length}</b> en attente</span>
@@ -198,6 +224,7 @@ export default function WaitingRoomClient() {
           onQueue={(id, statut) => setQueue(id, statut)}
           onPay={(a) => setPayFor(a)}
           onMot={(a) => setMotFor(a)}
+          medecin={medecin ? { doctorId, consultationsOuvertes, onChange: load } : null}
         />
       ) : appts.length === 0 ? (
         <div className="bg-white border border-gray-100 rounded-xl p-10 text-center text-gray-400 text-sm">
@@ -281,8 +308,31 @@ export default function WaitingRoomClient() {
                     qu'elle est quand il lui écrit. Plus une fois le patient
                     reparti : un mot sur quelqu'un qui est dehors n'appelle
                     plus de geste, et la consigne reste lisible sur la ligne. */}
-                {!sortiDuCircuit(a) && (
+                {!sortiDuCircuit(a) && (medecin ? (
+                  doctorId && (
+                    <PanneauAccueil
+                      appointmentId={a.id}
+                      doctorId={doctorId}
+                      patientNom={a.patient ? `${a.patient.first_name} ${a.patient.last_name}` : 'Patient'}
+                      mots={a.mots ?? []}
+                      reprogrammerJours={a.reprogrammer_jours ?? null}
+                      onChange={load}
+                    />
+                  )
+                ) : (
                   <BoutonMedecin rdv={a as RdvEchange} onOpen={() => setMotFor(a)} />
+                ))}
+
+                {/* Le médecin ouvre la consultation d'ici : c'est le geste qui
+                    fait entrer le patient (il passe « en consultation » chez
+                    tout le monde à l'ouverture). */}
+                {medecin && consultationsOuvertes && a.patient_id && (a.queue_status === 'arrive' || a.queue_status === 'en_consultation') && (
+                  <a
+                    href={`/consultation/${a.id}`}
+                    className="flex items-center gap-1 text-xs px-2.5 py-1 rounded-full bg-primary-500 text-white hover:bg-primary-600 font-medium whitespace-nowrap"
+                  >
+                    <Play className="h-3 w-3" /> Consultation
+                  </a>
                 )}
 
                 {/* L'argent, au moment où le patient sort — c'est ici qu'elle
@@ -357,7 +407,7 @@ export default function WaitingRoomClient() {
       )}
 
       <PanneauMedecin
-        rdv={motFor as RdvEchange | null}
+        rdv={medecin ? null : (motFor as RdvEchange | null)}
         doctorName={doctorName}
         onClose={() => setMotFor(null)}
         onChange={load}

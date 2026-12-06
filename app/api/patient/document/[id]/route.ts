@@ -2,6 +2,7 @@
 // Sécurité : le document doit appartenir à une fiche patient liée à son compte.
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createAdminClient } from '@/lib/supabase/server'
+import { lireSansRetires } from '@/lib/motifs-dossier'
 
 export const dynamic = 'force-dynamic'
 
@@ -12,11 +13,15 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
 
   const admin = createAdminClient()
 
-  const { data: doc } = await admin
-    .from('patient_documents')
-    .select('id, file_path, file_name, file_type, patient:patients(user_id)')
-    .eq('id', params.id)
-    .maybeSingle()
+  // Un document retiré du dossier (v108) n'est plus remis au patient.
+  const { data: doc } = await lireSansRetires((f) => {
+    let q = admin
+      .from('patient_documents')
+      .select('id, file_path, file_name, file_type, patient:patients(user_id)')
+      .eq('id', params.id)
+    if (f) q = q.is('archive_le', null)
+    return q.maybeSingle()
+  })
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const ownerId = (doc?.patient as any)?.user_id

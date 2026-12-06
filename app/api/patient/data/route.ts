@@ -61,7 +61,8 @@ export async function GET() {
         .select('id, date, time, status, notes, created_at, doctor:doctors(name, specialty)')
         .in('patient_id', patientIds).order('date', { ascending: false }),
       adminDb.from('prescriptions')
-        .select('id, content, created_at, doctor:doctors(name, specialty)')
+        // Droit d'accès : TOUTES les versions, avec leur statut (v107).
+        .select('id, content, created_at, statut, version, motif_correction, finalisee_le, annulee_le, motif_annulation, doctor:doctors(name, specialty)')
         .in('patient_id', patientIds).order('created_at', { ascending: false }),
       adminDb.from('certificates')
         .select('id, type, title, motif, content, created_at, doctor:doctors(name, specialty)')
@@ -297,6 +298,7 @@ export async function DELETE() {
       'care_sheets',           // les feuilles de soins (leurs actes en cascade)
       'lab_works',             // les travaux de prothèse ; la DÉPENSE reste
       'whatsapp_conversations',// les échanges (leurs messages en cascade)
+      'actes_patient',         // le registre des actes dentaires (v101) — oublié jusqu'ici
     ]
     const echecs: string[] = []
     for (const table of tablesMedicales) {
@@ -331,6 +333,16 @@ export async function DELETE() {
       await adminDb.storage.from('patient-documents').remove(paths)
     }
     await adminDb.from('patient_documents').delete().in('patient_id', patientIds)
+
+    // Le journal des modifications (v106) EN DERNIER : l'anonymisation
+    // ci-dessus y a laissé une trace des valeurs effacées (allergies,
+    // antécédents…) ; la garder viderait l'effacement de son sens. Le verrou
+    // du journal ne cède que sur une fiche marquée `efface_le` : sans la v91,
+    // la suppression est refusée et on le signale.
+    const { error: errJournal } = await adminDb.from('journal_medical').delete().in('patient_id', patientIds)
+    if (errJournal && errJournal.code !== '42P01' && errJournal.code !== 'PGRST205') {
+      console.error('[effacement] journal médical non purgé :', errJournal.code)
+    }
   }
 
   // Supprime le compte auth

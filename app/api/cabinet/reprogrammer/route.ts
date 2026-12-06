@@ -6,15 +6,15 @@
 // part — alors que la migration v76 avait créé l'index exprès pour cette
 // liste. Un médecin qui dit « revoyez-le dans quinze jours » voyait sa phrase
 // disparaître avec la journée.
-import { NextResponse } from 'next/server'
+import { NextResponse, type NextRequest } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/server'
-import { getStaffContext } from '@/lib/cabinet'
+import { getContexteAccueil } from '@/lib/cabinet'
 import { colonneAbsente, tableAbsente } from '@/lib/migrations'
 
 export const dynamic = 'force-dynamic'
 
-export async function GET() {
-  const ctx = await getStaffContext()
+export async function GET(req: NextRequest) {
+  const ctx = await getContexteAccueil(req)
   if (!ctx) return NextResponse.json({ error: 'Non autorisé' }, { status: 401 })
   if (!ctx.permissions.agenda) return NextResponse.json({ consignes: [] })
 

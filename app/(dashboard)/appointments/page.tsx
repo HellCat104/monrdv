@@ -31,6 +31,7 @@ import { fr } from 'date-fns/locale'
 import { getNowInMaroc, ageFromBirthDate, minutesDepuis } from '@/lib/utils'
 import { motsRecherche, filtreMot } from '@/lib/recherche-patient'
 import { useRafraichissement } from '@/lib/rafraichissement'
+import { ordreFile } from '@/lib/file-attente'
 
 type ViewMode = 'day' | 'week' | 'month' | 'all'
 
@@ -478,14 +479,23 @@ export default function AppointmentsPage() {
   }
 
   async function handleAttendanceChange(id: string, attendance: AppointmentAttendance) {
-    await fetch(`/api/appointments/${id}`, {
+    const res = await fetch(`/api/appointments/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ attendance }),
     })
-    // Mise à jour optimiste locale
+    const d = await res.json().catch(() => null)
+    if (!res.ok) {
+      alert(d?.error || 'La présence n’a pas pu être enregistrée. Réessayez.')
+      return
+    }
+    // On reprend ce que le SERVEUR a écrit (présence ET file) : il peut
+    // garder un retard, ou faire entrer le patient dans la salle d'attente.
+    // Recopier seulement la présence demandée laissait l'écran mentir.
     setAppointments((prev) =>
-      prev.map((a) => a.id === id ? { ...a, attendance } : a)
+      prev.map((a) => a.id === id
+        ? { ...a, attendance: d?.attendance ?? attendance, queue_status: d && 'queue_status' in d ? d.queue_status : a.queue_status, queue_arrived_at: d?.queue_arrived_at ?? a.queue_arrived_at }
+        : a)
     )
   }
 
@@ -531,9 +541,10 @@ export default function AppointmentsPage() {
   // le compte de ce matin. Triés par ordre d'arrivée, pas par heure de
   // rendez-vous — c'est l'ordre de la salle d'attente.
   const jourMaroc = format(getNowInMaroc(), 'yyyy-MM-dd')
-  const enAttente = appointments
-    .filter((a) => a.date === jourMaroc && a.status !== 'cancelled' && a.queue_status === 'arrive')
-    .sort((a, b) => (a.queue_arrived_at ?? '').localeCompare(b.queue_arrived_at ?? ''))
+  // Même ordre que l'écran de la salle d'attente (urgences d'abord) : deux
+  // écrans qui ne s'accordent pas sur « qui est le suivant » sèment le doute.
+  const enAttente = ordreFile(appointments
+    .filter((a) => a.date === jourMaroc && a.status !== 'cancelled' && a.queue_status === 'arrive'))
 
   const dateLabel = viewMode === 'day'
     ? format(currentDate, 'EEEE d MMMM yyyy', { locale: fr })
@@ -568,7 +579,7 @@ export default function AppointmentsPage() {
           Il ne s'affiche qu'aujourd'hui, et compte à partir des heures posées
           par la base (v76). Sans la migration, aucune heure, donc rien. */}
       {enAttente.length > 0 && (
-        <div className="flex items-center gap-3 flex-wrap bg-blue-50 border border-blue-200 rounded-xl px-4 py-2.5">
+        <a href="/salle-attente" title="Ouvrir la salle d’attente" className="flex items-center gap-3 flex-wrap bg-blue-50 border border-blue-200 rounded-xl px-4 py-2.5 hover:bg-blue-100 transition-colors">
           <Armchair className="h-5 w-5 text-blue-600 shrink-0" />
           <span className="text-sm font-semibold text-blue-800">
             {enAttente.length} patient{enAttente.length > 1 ? 's' : ''} en salle d&apos;attente
@@ -577,12 +588,16 @@ export default function AppointmentsPage() {
               l'agenda, où elle désigne UN patient : ici, trois « (1 min) »
               côte à côte n'apprenaient rien et alourdissaient la lecture. */}
           <span className="text-sm text-blue-700 min-w-0">
-            {enAttente.slice(0, 3).map((a) => (
-              a.patient ? `${a.patient.first_name} ${a.patient.last_name}` : 'Patient'
-            )).join(' · ')}
+            {enAttente.slice(0, 3).map((a, i) => (
+              <span key={a.id}>
+                {i > 0 && ' · '}
+                {a.urgent && <span className="font-bold text-red-600">Urgent : </span>}
+                {a.patient ? `${a.patient.first_name} ${a.patient.last_name}` : 'Patient'}
+              </span>
+            ))}
             {enAttente.length > 3 && ` · +${enAttente.length - 3}`}
           </span>
-        </div>
+        </a>
       )}
 
       {/* En-tête */}

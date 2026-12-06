@@ -1,6 +1,7 @@
 // Dossier patient complet, imprimable (continuité + conservation légale).
 // Accessible uniquement par le médecin propriétaire du patient.
 import { notFound, redirect } from 'next/navigation'
+import { etiquetteDossier } from '@/lib/ordonnance-versions'
 import { createClient } from '@/lib/supabase/server'
 import { risquesActifs } from '@/lib/anamnese'
 import { formatDateFr, formatDateShort, formatTime } from '@/lib/utils'
@@ -64,7 +65,8 @@ export default async function DossierPage({ params }: Props) {
   const notes = notesRes.data ?? []
   const prescriptions = presRes.data ?? []
   const vitals = vitalsRes.data ?? []
-  const documents = docsRes.data ?? []
+  // Les documents retirés du dossier (v108) ne s'impriment pas.
+  const documents = (docsRes.data ?? []).filter((d: { archive_le?: string | null }) => !d.archive_le)
 
   // URLs signées pour afficher les documents (radios, analyses…) dans le dossier.
   // Les images sont prévisualisées ; les autres fichiers (PDF…) restent en lien.
@@ -199,7 +201,7 @@ export default async function DossierPage({ params }: Props) {
           <div className="space-y-3">
             {prescriptions.map((p) => (
               <div key={p.id} className="text-sm border border-gray-150 rounded-lg p-3 bg-gray-50 print:bg-white">
-                <span className="text-xs text-gray-400">{formatDateFr(p.created_at)}{p.appointment_id && aptDate.get(p.appointment_id) ? ` · RDV du ${aptDate.get(p.appointment_id)}` : ''}</span>
+                <span className="text-xs text-gray-400">{formatDateFr(p.created_at)}{p.appointment_id && aptDate.get(p.appointment_id) ? ` · RDV du ${aptDate.get(p.appointment_id)}` : ''}{etiquetteDossier(p)}</span>
                 <p className="whitespace-pre-wrap break-words text-gray-700 mt-1">{p.content}</p>
               </div>
             ))}

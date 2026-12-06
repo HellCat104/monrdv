@@ -130,8 +130,51 @@ function construireClient() {
 export const createClient: typeof construireClient =
   typeof cache === 'function' ? cache(construireClient) : construireClient
 
-// Client avec droits admin (service_role) — bypass total des RLS, no cache
-export function createAdminClient() {
+/**
+ * L'AUTEUR d'une écriture faite par le serveur, pour le journal médical
+ * (migration v106). Sous la clé service_role, la base ne sait pas pour qui
+ * le serveur agit : sans cette déclaration, l'écriture est attribuée au
+ * « système ». La base ne croit cet en-tête QUE sous la clé service_role,
+ * que seul le serveur détient ; il doit donc venir d'une identité déjà
+ * VÉRIFIÉE par la route (session, getStaffContext), jamais du corps de la
+ * requête.
+ */
+export interface ActeurServeur {
+  role: 'medecin' | 'secretaire' | 'patient' | 'systeme'
+  userId?: string | null
+  email?: string | null
+  nom?: string | null
+  origine?: 'serveur' | 'automatisme'
+}
+
+/** JSON → base64, en UTF-8 (un nom accentué ne passe pas tel quel dans un en-tête HTTP). */
+function base64Utf8(texte: string): string {
+  const octets = new TextEncoder().encode(texte)
+  let binaire = ''
+  for (let i = 0; i < octets.length; i++) binaire += String.fromCharCode(octets[i])
+  return btoa(binaire)
+}
+
+/** En-têtes lus par le journal médical : l'auteur, et le motif s'il y en a un. */
+export function entetesJournal(acteur?: ActeurServeur | null, motif?: { motif: string; type?: string } | null) {
+  const h: Record<string, string> = {}
+  if (acteur) {
+    h['x-monrdv-acteur'] = base64Utf8(JSON.stringify({
+      role: acteur.role,
+      user_id: acteur.userId ?? null,
+      email: acteur.email ?? null,
+      nom: acteur.nom ?? null,
+      origine: acteur.origine ?? 'serveur',
+    }))
+  }
+  if (motif?.motif) h['x-monrdv-motif'] = base64Utf8(JSON.stringify(motif))
+  return h
+}
+
+// Client avec droits admin (service_role) — bypass total des RLS, no cache.
+// `acteur` : pour qui le serveur écrit (voir ActeurServeur). À passer dès que
+// la route modifie une donnée médicale.
+export function createAdminClient(acteur?: ActeurServeur | null, motif?: { motif: string; type?: string } | null) {
   return createSupabaseClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
@@ -140,7 +183,7 @@ export function createAdminClient() {
         autoRefreshToken: false,
         persistSession: false,
       },
-      global: { fetch: fetchAvecDelai },
+      global: { fetch: fetchAvecDelai, headers: entetesJournal(acteur, motif) },
     }
   )
 }

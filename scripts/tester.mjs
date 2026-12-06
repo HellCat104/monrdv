@@ -40,6 +40,10 @@ const MODULES = [
   'lib/organismes.ts',
   'lib/nomenclature-anam.ts',
   'lib/actes-patient.ts',
+  'lib/journal-medical.ts',
+  'lib/ordonnance-versions.ts',
+  'lib/file-attente.ts',
+  'lib/motifs-dossier.ts',
 ]
 
 rmSync(atelier, { recursive: true, force: true })

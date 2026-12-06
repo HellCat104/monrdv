@@ -414,6 +414,13 @@ export function AppointmentList({ appointments, onStatusChange, onAttendanceChan
                     Sans RDV
                   </span>
                 )}
+                {/* L'urgence posée par l'accueil : le médecin doit la voir là
+                    où il regarde, pas seulement dans la salle d'attente. */}
+                {apt.urgent && apt.queue_status !== 'parti' && apt.queue_status !== 'hopital' && (
+                  <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-bold bg-red-600 text-white">
+                    Urgent
+                  </span>
+                )}
               </div>
 
               <div className="flex items-center gap-4 mt-1 text-xs text-gray-500 flex-wrap">
@@ -484,7 +491,19 @@ export function AppointmentList({ appointments, onStatusChange, onAttendanceChan
                   {plan === 'complet' && apt.patient_id && (
                     <a
                       href={`/consultation/${apt.id}`}
-                      onClick={() => { if (apt.attendance !== 'present') onAttendanceChange?.(apt.id, 'present') }}
+                      onClick={async (e) => {
+                        // Patient pas encore dans la file : on l'y fait entrer
+                        // AVANT d'ouvrir (sinon la requête, lancée puis
+                        // abandonnée par la navigation, se perdait). Déjà dans
+                        // la file : rien à pointer — la consultation le passe
+                        // elle-même « en consultation », et un retard noté
+                        // par l'accueil reste noté.
+                        if (apt.queue_status || !onAttendanceChange) return
+                        e.preventDefault()
+                        const cible = e.currentTarget.href
+                        try { await onAttendanceChange(apt.id, 'present') } catch { /* la consultation s'ouvre quand même */ }
+                        window.location.assign(cible)
+                      }}
                       className="flex items-center gap-1 text-xs px-2.5 py-1 rounded-full bg-primary-500 text-white hover:bg-primary-600 transition-colors font-medium"
                     >
                       <Play className="h-3 w-3" /> Consultation
@@ -557,19 +576,22 @@ export function AppointmentList({ appointments, onStatusChange, onAttendanceChan
                           })
                         },
                       } : null,
-                      onAttendanceChange && apt.attendance !== 'present' ? {
+                      // Mêmes règles qu'à l'accueil : une fois le patient
+                      // dans la file, il n'est plus « arrivé », ni « absent »,
+                      // ni « en retard » — c'est la file qui parle.
+                      onAttendanceChange && !apt.queue_status ? {
                         label: 'Patient arrivé', icon: DoorOpen,
                         onClick: () => handleAttendance(apt.id, 'present'),
                       } : null,
-                      onAttendanceChange ? {
+                      onAttendanceChange && !apt.queue_status ? {
                         label: apt.attendance === 'late' ? 'Retirer « en retard »' : 'Marquer en retard', icon: Timer,
                         onClick: () => handleAttendance(apt.id, apt.attendance === 'late' ? null : 'late'),
                       } : null,
-                      onAttendanceChange ? {
+                      onAttendanceChange && !apt.queue_status ? {
                         label: apt.attendance === 'absent' ? 'Retirer « absent »' : 'Marquer absent', icon: UserX,
                         onClick: () => handleAttendance(apt.id, apt.attendance === 'absent' ? null : 'absent'),
                       } : null,
-                      onAttendanceChange && apt.attendance ? {
+                      onAttendanceChange && apt.attendance && (!apt.queue_status || apt.queue_status === 'arrive') ? {
                         label: 'Réinitialiser la présence', icon: RotateCcw,
                         onClick: () => handleAttendance(apt.id, null),
                       } : null,

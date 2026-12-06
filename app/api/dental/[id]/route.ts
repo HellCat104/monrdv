@@ -47,7 +47,7 @@ async function resolveContext(patientId: string) {
   if (!user) return { error: NextResponse.json({ error: 'Non autorisé' }, { status: 401 }) }
 
   const { data: doctor } = await supabase
-    .from('doctors').select('id, plan').eq('email', user.email).single()
+    .from('doctors').select('id, plan, name').eq('email', user.email).single()
   if (!doctor) return { error: NextResponse.json({ error: 'Médecin introuvable' }, { status: 404 }) }
 
   if (!canAccess(doctor.plan, 'records')) {
@@ -60,7 +60,7 @@ async function resolveContext(patientId: string) {
     .from('patients').select('id').eq('id', patientId).eq('doctor_id', doctor.id).maybeSingle()
   if (!patient) return { error: NextResponse.json({ error: 'Patient introuvable' }, { status: 404 }) }
 
-  return { doctorId: doctor.id, patientId: patient.id, userId: user.id, email: user.email ?? null }
+  return { doctorId: doctor.id, patientId: patient.id, userId: user.id, email: user.email ?? null, nom: (doctor.name as string | null) ?? null }
 }
 
 // GET — l'historique du patient, du plus récent au plus ancien.
@@ -140,7 +140,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     }
   }
 
-  const admin = createAdminClient()
+  // Le médecin connecté est l'auteur de la modification (journal médical, v106).
+  const admin = createAdminClient({ role: 'medecin', userId: ctx.userId, email: ctx.email, nom: ctx.nom })
 
   // LA SÉANCE. Quand le schéma est modifié depuis une consultation, le
   // changement est rattaché à ce rendez-vous : c'est ce qui permet au

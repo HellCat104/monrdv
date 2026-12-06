@@ -21,7 +21,7 @@ export async function POST(req: NextRequest) {
   }
 
   const { data: doctor } = await supabase
-    .from('doctors').select('id').eq('email', user.email).single()
+    .from('doctors').select('id, name').eq('email', user.email).single()
   if (!doctor) return NextResponse.json({ error: 'Médecin introuvable' }, { status: 404 })
 
   // Vérifie que les DEUX fiches appartiennent bien à ce médecin
@@ -49,7 +49,9 @@ export async function POST(req: NextRequest) {
     }, { status: 409 })
   }
 
-  const db = createAdminClient()
+  // Le médecin est l'auteur des champs repris sur la fiche conservée
+  // (allergies, antécédents…) : le journal médical (v106) le saura.
+  const db = createAdminClient({ role: 'medecin', userId: user.id, email: user.email, nom: doctor.name ?? null })
 
   // 1. Complète les champs vides de la cible avec ceux de la source (sans écraser).
   // Fait AVANT le déplacement : si la fusion échoue ensuite, la fiche conservée

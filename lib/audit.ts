@@ -22,6 +22,7 @@ export type AuditAction =
   | 'dossier_exporte'       // PDF ou ZIP téléchargé
   | 'patients_exportes'     // export groupé
   | 'patient_fusionne'
+  | 'journal_consulte'      // historique des modifications médicales lu (v106)
   // Devis (v54, ouverts à la secrétaire en v55). `action` est une colonne texte
   // libre (migration v44, aucune contrainte de valeur) : ajouter ces deux
   // actions ne demande aucune migration.

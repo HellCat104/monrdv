@@ -9,6 +9,7 @@ import GrowthChart from '@/components/dashboard/GrowthChart'
 import { format } from 'date-fns'
 import { FolderHeart, Pill, Activity, Paperclip, HeartPulse, Download, Stethoscope, FileCheck, Baby, Syringe, Calendar } from 'lucide-react'
 import { displayName } from '@/lib/profession'
+import { lireSansRetires } from '@/lib/motifs-dossier'
 
 export const dynamic = 'force-dynamic'
 
@@ -38,9 +39,16 @@ export default async function MonDossierPage() {
   if (ids.length > 0) {
     const todayStr = format(getNowInMaroc(), 'yyyy-MM-dd')
     const [pres, vit, docs, certs, apts] = await Promise.all([
-      admin.from('prescriptions').select('id, content, created_at, patient_id').in('patient_id', ids).order('created_at', { ascending: false }),
+      // Le patient voit les ordonnances en vigueur : ni brouillon, ni version
+      // remplacée, ni ordonnance annulée (v107).
+      admin.from('prescriptions').select('id, content, created_at, patient_id').in('patient_id', ids).eq('statut', 'finalisee').order('created_at', { ascending: false }),
       admin.from('vital_signs').select('id, measured_at, values, patient_id').in('patient_id', ids).order('measured_at', { ascending: false }).limit(60),
-      admin.from('patient_documents').select('id, file_name, file_type, created_at, patient_id').in('patient_id', ids).order('created_at', { ascending: false }),
+      // Un document retiré du dossier (v108) ne se montre pas au patient.
+      lireSansRetires((f) => {
+        let q = admin.from('patient_documents').select('id, file_name, file_type, created_at, patient_id').in('patient_id', ids)
+        if (f) q = q.is('archive_le', null)
+        return q.order('created_at', { ascending: false })
+      }),
       // Certificats : trace uniquement (titre + motif) — jamais le contenu
       admin.from('certificates').select('id, title, motif, created_at, patient_id').in('patient_id', ids).order('created_at', { ascending: false }),
       admin.from('appointments').select('id, date, time, patient_id').in('patient_id', ids).gte('date', todayStr).neq('status', 'cancelled').order('date', { ascending: true }).order('time', { ascending: true }),

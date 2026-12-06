@@ -4,11 +4,13 @@ import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { formatDateFr } from '@/lib/utils'
-import { Printer, Save, Check, AlertTriangle, Star, Plus, X, History } from 'lucide-react'
+import { Printer, Save, Check, AlertTriangle, Star, Plus, X, History, Lock, PenLine, Ban } from 'lucide-react'
 import { EnTeteDocument } from '@/components/shared/EnTeteDocument'
 import BandeauRisques from '@/components/dashboard/BandeauRisques'
 import type { Risque as RisqueAlerte } from '@/lib/anamnese'
 import { lignesEnTete, type PraticienEnTete } from '@/lib/document-entete'
+import type { InfosVersion } from '@/lib/ordonnance'
+import { estModifiable, peutCorriger, mentionImpression, motifValide, LIBELLES_STATUT, type StatutOrdonnance } from '@/lib/ordonnance-versions'
 
 /** Champs de l'en-tête commun (COLONNES_EN_TETE), plus l'identifiant pour
  *  l'enregistrement. `city` sert aussi à la ligne « Ville, le … ». */
@@ -62,6 +64,20 @@ interface Props {
     risques: RisqueAlerte[]; verifier: RisqueAlerte[]
     remplie: boolean; ancienne: boolean; maj: string | null
   }
+  /** Statut et versions (v107). Absent ou null : ordonnance nouvelle, donc
+   *  un brouillon d'une version. */
+  infosVersion?: InfosVersion | null
+}
+
+const SANS_VERSION: InfosVersion = {
+  statut: 'brouillon', version: 1, motif_correction: null, finalisee_le: null,
+  finalisee_par_nom: null, annulee_le: null, motif_annulation: null, precedente: null, suivante: null,
+}
+
+/** Le message de la base quand c'est ELLE qui refuse (code P0001 : texte
+ *  figé, motif manquant…) : il est rédigé pour le praticien, on le montre. */
+function messageRefus(e: { code?: string; message?: string } | null | undefined): string | null {
+  return e?.code === 'P0001' && e.message ? e.message : null
 }
 
 // Message affiché tant que l'échec n'est pas réparé. Il dit ce qui est perdu
@@ -73,8 +89,15 @@ const ECHEC_ENREGISTREMENT =
 export function OrdonnanceEditor({
   doctor, patient, appointmentId, appointmentDate, existingId, existingContent,
   favorites: initialFavorites, recentLines, backHref = '/appointments', logoUrl = null,
-  repriseDu = null, modeles = [], modelesDisponibles = false, alertes,
+  repriseDu = null, modeles = [], modelesDisponibles = false, alertes, infosVersion,
 }: Props) {
+  const [infos, setInfos] = useState<InfosVersion>(infosVersion ?? SANS_VERSION)
+  const modifiable = estModifiable(infos)
+  // Formulaire de motif ouvert : correction ou annulation.
+  const [motifPour, setMotifPour] = useState<'corriger' | 'annuler' | null>(null)
+  const [motif, setMotif] = useState('')
+  const [motifErreur, setMotifErreur] = useState<string | null>(null)
+  const [action, setAction] = useState(false)
   const [content, setContent] = useState(existingContent)
   const [prescriptionId, setPrescriptionId] = useState<string | null>(existingId)
   const [favorites, setFavorites] = useState<string[]>(initialFavorites)
@@ -96,20 +119,29 @@ export function OrdonnanceEditor({
   //
   // D'où les trois contrôles : l'erreur renvoyée, la ligne effectivement
   // relue (`.select('id')`), et l'exception réseau (fetch qui échoue).
-  async function handleSave() {
-    if (!content.trim()) return
+  //
+  // Finaliser (v107) passe par le même chemin : le texte ET le statut partent
+  // dans la même écriture. L'heure, l'auteur et l'empreinte sont posés par la
+  // base, jamais par cet écran. Renvoie true si l'ordonnance est enregistrée.
+  async function enregistrer(finaliser: false | 'impression' | 'bouton' = false): Promise<boolean> {
+    if (!content.trim() || !modifiable) return false
     setSaving(true)
     setSaved(false)
     setSaveError(null)
+    const statut = finaliser ? { statut: 'finalisee', finalisation_origine: finaliser } : {}
+    const relu = 'id, statut, finalisee_le, finalisee_par_nom'
     try {
+      type Relue = { id: string; statut?: string; finalisee_le?: string | null; finalisee_par_nom?: string | null }
+      let ligne: Relue | null = null
       if (prescriptionId) {
         const { data, error } = await supabase
-          .from('prescriptions').update({ content }).eq('id', prescriptionId).select('id')
+          .from('prescriptions').update({ content, ...statut }).eq('id', prescriptionId).select(finaliser ? relu : 'id')
         if (error || !data || data.length !== 1) {
-          console.error('[Ordonnance] mise à jour non enregistrée :', error?.message ?? `${data?.length ?? 0} ligne modifiée`)
-          setSaveError(ECHEC_ENREGISTREMENT)
-          return
+          console.error('[Ordonnance] mise à jour non enregistrée :', error?.code ?? `${data?.length ?? 0} ligne modifiée`)
+          setSaveError(messageRefus(error) ?? ECHEC_ENREGISTREMENT)
+          return false
         }
+        ligne = data[0] as unknown as Relue
       } else {
         const { data, error } = await supabase
           .from('prescriptions')
@@ -118,25 +150,125 @@ export function OrdonnanceEditor({
             patient_id: patient.id,
             appointment_id: appointmentId,
             content,
+            ...statut,
           })
-          .select('id')
+          .select(finaliser ? relu : 'id')
           .single()
         if (error || !data) {
-          console.error('[Ordonnance] création non enregistrée :', error?.message ?? 'aucune ligne renvoyée')
-          setSaveError(ECHEC_ENREGISTREMENT)
-          return
+          console.error('[Ordonnance] création non enregistrée :', error?.code ?? 'aucune ligne renvoyée')
+          setSaveError(messageRefus(error) ?? ECHEC_ENREGISTREMENT)
+          return false
         }
-        setPrescriptionId(data.id)
+        ligne = data as unknown as Relue
+        setPrescriptionId(ligne.id)
+      }
+      if (finaliser) {
+        // On croit ce que la base a écrit, pas ce qu'on lui a demandé.
+        if (ligne?.statut !== 'finalisee') {
+          setSaveError(ECHEC_ENREGISTREMENT)
+          return false
+        }
+        setInfos((i) => ({ ...i, statut: 'finalisee', finalisee_le: ligne?.finalisee_le ?? null, finalisee_par_nom: ligne?.finalisee_par_nom ?? null }))
       }
       setSaved(true)
       setTimeout(() => setSaved(false), 3000)
+      return true
     } catch (e) {
       console.error('[Ordonnance] enregistrement impossible :', e)
       setSaveError(ECHEC_ENREGISTREMENT)
+      return false
     } finally {
       setSaving(false)
     }
   }
+
+  function handleSave() { void enregistrer(false) }
+
+  async function finaliser() {
+    if (!confirm('Finaliser cette ordonnance ?\n\nSon texte ne pourra plus être modifié. Pour la changer ensuite, il faudra créer une nouvelle version, avec un motif.')) return
+    await enregistrer('bouton')
+  }
+
+  // Imprimer un brouillon le FINALISE d'abord : ce qui part sur papier doit
+  // être exactement ce que garde le dossier. Si l'enregistrement échoue, on
+  // n'imprime pas — une ordonnance remise mais absente du dossier, c'est
+  // précisément ce qu'on empêche.
+  async function imprimer() {
+    if (modifiable) {
+      const ok = await enregistrer('impression')
+      if (!ok) return
+      // Laisse l'écran passer en lecture seule avant d'ouvrir l'impression.
+      setTimeout(() => window.print(), 80)
+      return
+    }
+    window.print()
+  }
+
+  function ouvrirMotif(pour: 'corriger' | 'annuler') {
+    setMotifPour(pour)
+    setMotif('')
+    setMotifErreur(null)
+  }
+
+  // Corriger = créer la version suivante, en brouillon, avec son motif.
+  // L'ordonnance actuelle reste valable jusqu'à la finalisation de la
+  // correction : c'est la base qui la passe alors à « remplacée ».
+  async function corriger() {
+    const v = motifValide(motif)
+    if (!v.ok) { setMotifErreur(v.erreur); return }
+    if (!prescriptionId) return
+    setAction(true)
+    setMotifErreur(null)
+    try {
+      const { data, error } = await supabase
+        .from('prescriptions')
+        .insert({
+          doctor_id: doctor.id, patient_id: patient.id, appointment_id: appointmentId,
+          content, remplace_id: prescriptionId, motif_correction: v.motif,
+        })
+        .select('id').single()
+      let id = data?.id as string | undefined
+      if (error?.code === '23505') {
+        // Une correction existe déjà (autre onglet) : on la rouvre.
+        const { data: deja } = await supabase
+          .from('prescriptions').select('id').eq('remplace_id', prescriptionId).maybeSingle()
+        id = deja?.id
+      } else if (error || !id) {
+        setMotifErreur(messageRefus(error) ?? 'La nouvelle version n’a pas pu être créée. Réessayez.')
+        return
+      }
+      if (!id) { setMotifErreur('La nouvelle version n’a pas pu être créée. Réessayez.'); return }
+      window.location.href = `/ordonnance/p/${id}?back=${encodeURIComponent(backHref)}`
+    } finally {
+      setAction(false)
+    }
+  }
+
+  async function annuler() {
+    const v = motifValide(motif)
+    if (!v.ok) { setMotifErreur(v.erreur); return }
+    if (!prescriptionId) return
+    setAction(true)
+    setMotifErreur(null)
+    try {
+      const { data, error } = await supabase
+        .from('prescriptions')
+        .update({ statut: 'annulee', motif_annulation: v.motif })
+        .eq('id', prescriptionId)
+        .select('statut, annulee_le, motif_annulation')
+      const ligne = data?.[0] as { statut?: string; annulee_le?: string | null; motif_annulation?: string | null } | undefined
+      if (error || ligne?.statut !== 'annulee') {
+        setMotifErreur(messageRefus(error) ?? 'L’annulation n’a pas été enregistrée. Réessayez.')
+        return
+      }
+      setInfos((i) => ({ ...i, statut: 'annulee', annulee_le: ligne.annulee_le ?? null, motif_annulation: ligne.motif_annulation ?? null }))
+      setMotifPour(null)
+    } finally {
+      setAction(false)
+    }
+  }
+
+  const mention = mentionImpression(infos, infos.precedente?.created_at ?? null, formatDateFr)
 
   // Insère une ligne à la fin de l'ordonnance
   function insertLine(line: string) {
@@ -211,14 +343,54 @@ export function OrdonnanceEditor({
               <Check className="h-3.5 w-3.5" /> Enregistrée
             </span>
           )}
-          <Button variant="outline" size="sm" onClick={handleSave} disabled={saving || !content.trim()}>
-            <Save className="h-4 w-4 mr-2" />
-            {saving ? 'Enregistrement…' : 'Enregistrer'}
-          </Button>
-          <Button size="sm" onClick={() => window.print()} disabled={!content.trim()}>
-            <Printer className="h-4 w-4 mr-2" />
-            Imprimer / PDF
-          </Button>
+          {modifiable ? (
+            <>
+              <Button variant="outline" size="sm" onClick={handleSave} disabled={saving || !content.trim()}>
+                <Save className="h-4 w-4 mr-2" />
+                {saving ? 'Enregistrement…' : 'Enregistrer le brouillon'}
+              </Button>
+              <Button variant="outline" size="sm" onClick={finaliser} disabled={saving || !content.trim()}>
+                <Lock className="h-4 w-4 mr-2" />
+                Finaliser
+              </Button>
+              <Button size="sm" onClick={imprimer} disabled={saving || !content.trim()} title="L’ordonnance est finalisée, puis imprimée">
+                <Printer className="h-4 w-4 mr-2" />
+                Finaliser et imprimer
+              </Button>
+            </>
+          ) : (
+            <>
+              <span className="text-xs font-medium text-gray-600 bg-gray-100 rounded px-2 py-1">
+                {LIBELLES_STATUT[infos.statut as StatutOrdonnance]}{infos.version > 1 ? ` · version ${infos.version}` : ''}
+              </span>
+              {peutCorriger(infos) && !infos.suivante && (
+                <>
+                  <Button variant="outline" size="sm" onClick={() => ouvrirMotif('corriger')} disabled={action}>
+                    <PenLine className="h-4 w-4 mr-2" />
+                    Corriger (nouvelle version)
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => ouvrirMotif('annuler')} disabled={action}>
+                    <Ban className="h-4 w-4 mr-2" />
+                    Annuler l’ordonnance
+                  </Button>
+                </>
+              )}
+              {/* Une ordonnance finalisée ne se rouvre plus : une prescription
+                  de plus s'écrit sur une nouvelle feuille. */}
+              <a
+                href={appointmentId
+                  ? `/ordonnance/${appointmentId}?new=1&back=${encodeURIComponent(backHref)}`
+                  : `/ordonnance/patient/${patient.id}?back=${encodeURIComponent(backHref)}`}
+                className="text-sm text-primary-600 hover:text-primary-800 px-2"
+              >
+                + Nouvelle ordonnance
+              </a>
+              <Button size="sm" onClick={imprimer}>
+                <Printer className="h-4 w-4 mr-2" />
+                {infos.statut === 'finalisee' ? 'Imprimer' : 'Imprimer (avec la mention)'}
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
@@ -248,6 +420,95 @@ export function OrdonnanceEditor({
         </div>
       )}
 
+      {/* Où en est cette ordonnance (v107). Jamais imprimé : sur le papier,
+          seule la mention de version figure (plus bas). */}
+      {infos.version > 1 && infos.precedente && (
+        <div className="max-w-5xl mx-auto mb-4 flex items-start gap-2 bg-blue-50 border border-blue-200 text-blue-800 rounded-lg px-4 py-3 text-sm print:hidden">
+          <History className="h-4 w-4 mt-0.5 shrink-0" />
+          <span>
+            Version {infos.version} : corrige{' '}
+            <a className="underline" href={`/ordonnance/p/${infos.precedente.id}?back=${encodeURIComponent(backHref)}`}>
+              l’ordonnance du {formatDateFr(infos.precedente.created_at)}
+            </a>
+            {infos.motif_correction && <> — motif : <em>{infos.motif_correction}</em></>}.
+            {infos.statut === 'brouillon' && <> L’ancienne version reste valable tant que celle-ci n’est pas finalisée.</>}
+          </span>
+        </div>
+      )}
+      {/* Toutes les versions, comparées deux à deux : dans l'historique du
+          dossier, où elles se lisent avec qui les a faites et pourquoi. */}
+      {prescriptionId && (infos.version > 1 || infos.suivante) && (
+        <div className="max-w-5xl mx-auto -mt-2 mb-4 text-right print:hidden">
+          <a className="text-xs font-medium text-primary-600 hover:underline" href={`/patients/${patient.id}?historique=${prescriptionId}`}>
+            Toutes les versions et leur comparaison →
+          </a>
+        </div>
+      )}
+      {infos.statut === 'finalisee' && (
+        <div className="max-w-5xl mx-auto mb-4 flex items-start gap-2 bg-gray-50 border border-gray-200 text-gray-700 rounded-lg px-4 py-3 text-sm print:hidden">
+          <Lock className="h-4 w-4 mt-0.5 shrink-0" />
+          <span>
+            Ordonnance finalisée{infos.finalisee_le && <> le {formatDateFr(infos.finalisee_le)}</>}
+            {infos.finalisee_par_nom && <> par {infos.finalisee_par_nom}</>}. Son texte ne peut plus être modifié :
+            pour la changer, créez une nouvelle version.
+            {infos.suivante && (
+              <> Une correction est en cours :{' '}
+                <a className="underline" href={`/ordonnance/p/${infos.suivante.id}?back=${encodeURIComponent(backHref)}`}>ouvrir la version {infos.suivante.version}</a>.
+              </>
+            )}
+          </span>
+        </div>
+      )}
+      {infos.statut === 'remplacee' && (
+        <div className="max-w-5xl mx-auto mb-4 flex items-start gap-2 bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-4 py-3 text-sm print:hidden">
+          <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
+          <span>
+            Cette version a été remplacée.
+            {infos.suivante && (
+              <>{' '}<a className="underline" href={`/ordonnance/p/${infos.suivante.id}?back=${encodeURIComponent(backHref)}`}>Voir la version {infos.suivante.version}</a>.</>
+            )}
+            {' '}Si vous l’imprimez, elle porte la mention « Version remplacée — ne pas délivrer ».
+          </span>
+        </div>
+      )}
+      {infos.statut === 'annulee' && (
+        <div className="max-w-5xl mx-auto mb-4 flex items-start gap-2 bg-red-50 border border-red-200 text-red-800 rounded-lg px-4 py-3 text-sm print:hidden">
+          <Ban className="h-4 w-4 mt-0.5 shrink-0" />
+          <span>
+            Ordonnance annulée{infos.annulee_le && <> le {formatDateFr(infos.annulee_le)}</>}
+            {infos.motif_annulation && <> — motif : <em>{infos.motif_annulation}</em></>}. Elle reste dans le dossier.
+          </span>
+        </div>
+      )}
+
+      {/* Motif de la correction ou de l'annulation : obligatoire, conservé
+          dans le dossier et dans le journal des modifications. */}
+      {motifPour && (
+        <div className="max-w-5xl mx-auto mb-4 bg-white border border-gray-200 rounded-lg px-4 py-3 text-sm print:hidden">
+          <label htmlFor="motif-ordonnance" className="block font-medium text-gray-800 mb-1">
+            {motifPour === 'corriger'
+              ? 'Pourquoi corriger cette ordonnance ? Une nouvelle version sera créée ; celle-ci reste au dossier.'
+              : 'Pourquoi annuler cette ordonnance ? Elle restera au dossier, marquée « annulée ».'}
+          </label>
+          <textarea
+            id="motif-ordonnance"
+            value={motif}
+            onChange={(e) => setMotif(e.target.value)}
+            rows={2}
+            maxLength={1000}
+            placeholder={motifPour === 'corriger' ? 'Ex. : erreur de posologie, médicament en rupture…' : 'Ex. : prescrite au mauvais patient…'}
+            className="w-full border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary-300"
+          />
+          {motifErreur && <p role="alert" className="text-red-700 mt-1">{motifErreur}</p>}
+          <div className="flex justify-end gap-2 mt-2">
+            <Button variant="outline" size="sm" onClick={() => setMotifPour(null)} disabled={action}>Retour</Button>
+            <Button size="sm" onClick={motifPour === 'corriger' ? corriger : annuler} disabled={action}>
+              {motifPour === 'corriger' ? 'Créer la nouvelle version' : 'Annuler l’ordonnance'}
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* Échec d'enregistrement — reste affiché jusqu'au prochain essai
           réussi (pas de disparition automatique : un message d'échec qui
           s'efface tout seul est un échec silencieux différé). role="alert"
@@ -272,6 +533,13 @@ export function OrdonnanceEditor({
             <h2 className="inline-block text-sm font-bold uppercase tracking-[0.18em] text-gray-900 border-b-2 border-gray-800 pb-1">
               Ordonnance
             </h2>
+            {mention && (
+              <p className={mention.alerte
+                ? 'mt-3 text-sm font-bold tracking-wide text-red-700 border-2 border-red-700 rounded px-3 py-1 inline-block'
+                : 'mt-2 text-[11px] text-gray-500'}>
+                {mention.texte}
+              </p>
+            )}
           </div>
 
           {/* Lieu, date et patient */}
@@ -300,6 +568,7 @@ export function OrdonnanceEditor({
           </div>
 
           {/* Corps de l'ordonnance — éditable à l'écran (masqué à l'impression) */}
+          {modifiable && (
           <textarea
             value={content}
             onChange={(e) => setContent(e.target.value)}
@@ -307,8 +576,10 @@ export function OrdonnanceEditor({
             rows={14}
             className="w-full text-[13px] text-gray-800 leading-relaxed border border-gray-200 rounded-lg px-4 py-3 resize-none focus:outline-none focus:ring-2 focus:ring-primary-300 print:hidden"
           />
-          {/* Rendu imprimé du même contenu (fiable au print) */}
-          <div className="hidden print:block text-[13px] text-gray-900 leading-relaxed whitespace-pre-wrap min-h-[16rem]">
+          )}
+          {/* Rendu imprimé du même contenu (fiable au print). Une ordonnance
+              finalisée s'affiche ainsi à l'écran aussi : rien à éditer. */}
+          <div className={`${modifiable ? 'hidden print:block' : ''} text-[13px] text-gray-900 leading-relaxed whitespace-pre-wrap min-h-[16rem]`}>
             {content}
           </div>
 
@@ -323,6 +594,7 @@ export function OrdonnanceEditor({
         </div>
 
         {/* Panneau favoris + suggestions — masqué à l'impression */}
+        {modifiable && (
         <aside className="w-72 shrink-0 space-y-4 print:hidden">
           {/* Les modèles du praticien. Ils AJOUTENT au texte plutôt que de
               l'écraser : on compose souvent une ordonnance de deux modèles, et
@@ -426,6 +698,7 @@ export function OrdonnanceEditor({
             </div>
           )}
         </aside>
+        )}
       </div>
     </div>
   )

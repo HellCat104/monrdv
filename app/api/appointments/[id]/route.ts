@@ -4,7 +4,8 @@ import { createClient } from '@/lib/supabase/server'
 import { canAccess } from '@/lib/plan'
 import { sendCancellationEmailToPatient, sendCancellationEmailToDoctor, sendRescheduleEmailToPatient, sendWithTimeout } from '@/lib/email'
 import { displayName } from '@/lib/profession'
-import { formatDateShort } from '@/lib/utils'
+import { formatDateShort, getNowInMaroc } from '@/lib/utils'
+import { retardMinutes } from '@/lib/file-attente'
 import { proposerCreneauLibere, creneauDuRdv } from '@/lib/waitlist'
 
 // PATCH /api/appointments/[id] — modifie le statut (confirm/cancel)
@@ -115,19 +116,46 @@ export async function PATCH(
   if (doctor_notes !== undefined) updates.doctor_notes = doctor_notes || null
   if (attendance !== undefined) {
     const allowedAtt = ['present', 'absent', 'late']
-    updates.attendance = attendance && allowedAtt.includes(attendance) ? attendance : null
-    // Le médecin qui marque « Patient arrivé » doit le faire APPARAÎTRE dans
-    // la salle d'attente — la sienne comme celle de l'accueil. Les deux
-    // écrans filtrent sur la file, pas sur la présence : son clic affichait
-    // « Présent » en vert sans mettre personne dans la file, et l'heure
-    // d'arrivée n'était posée que bien plus tard, quand la secrétaire
-    // repointait. C'est le piège que le poste d'accueil avait déjà refermé,
-    // et qui restait ouvert de son côté.
-    //
-    // On ne touche pas à la file quand il marque « absent » ou « en retard » :
-    // dans ces deux cas le patient n'est pas devant lui.
-    if (attendance === 'present') updates.queue_status = 'arrive'
-    if (attendance === null) updates.queue_status = null
+    if (attendance !== null && !allowedAtt.includes(attendance)) {
+      return NextResponse.json({ error: 'Valeur de présence invalide' }, { status: 400 })
+    }
+    // Les MÊMES règles que le poste d'accueil (app/api/cabinet/appointments).
+    // Le médecin passait par une route qui ne lisait pas la file : « Retirer
+    // en retard » sortait le patient de la salle d'attente, « Marquer absent »
+    // s'appliquait à un patient assis devant lui, et « Patient arrivé » ou
+    // l'ouverture de la consultation effaçaient le retard noté par l'accueil
+    // — voire ramenaient « en consultation » à « arrivé ».
+    const { data: actuel } = await supabase
+      .from('appointments').select('attendance, queue_status, date, time')
+      .eq('id', params.id).eq('doctor_id', doctor.id).maybeSingle()
+    if (!actuel) return NextResponse.json({ error: 'Rendez-vous introuvable' }, { status: 404 })
+    const file = (actuel as { queue_status?: string | null }).queue_status ?? null
+    const dejaNote = (actuel as { attendance?: string | null }).attendance ?? null
+
+    if ((attendance === 'absent' || attendance === 'late') && file) {
+      return NextResponse.json({ error: 'Ce patient est déjà passé par la salle d’attente : il ne peut plus être marqué absent ni en retard.' }, { status: 409 })
+    }
+    if (attendance === null && file && file !== 'arrive') {
+      return NextResponse.json({ error: 'Ce patient a déjà été reçu : sa présence ne peut plus être effacée.' }, { status: 409 })
+    }
+
+    if (attendance === 'present') {
+      if (!file) {
+        // Il entre dans la file : comme à l'accueil, l'heure dit s'il est
+        // en retard (et un retard déjà noté reste noté).
+        updates.queue_status = 'arrive'
+        const enRetard = dejaNote === 'late'
+          || retardMinutes(actuel as { date: string; time: string }, getNowInMaroc()) != null
+        updates.attendance = enRetard ? 'late' : 'present'
+      } else {
+        // Déjà dans la file : rien ne bouge, et surtout pas le retard.
+        updates.attendance = dejaNote === 'late' ? 'late' : 'present'
+      }
+    } else {
+      updates.attendance = attendance
+      // « Réinitialiser » sur un patient qui attend le sort de la file.
+      if (attendance === null && file === 'arrive') updates.queue_status = null
+    }
   }
   // Paiement : montant encaissé (null = marquer comme non payé)
   if (amount_paid !== undefined) {

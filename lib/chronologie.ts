@@ -14,6 +14,7 @@
 // CE FICHIER NE LIT RIEN. Il reçoit ce que le dossier a déjà chargé et le met
 // en ordre. Aucune requête de plus : la chronologie ne doit rien coûter.
 import type { ConsultationNote, Prescription, PatientDocument, VitalSign, Recall } from '@/types'
+import { etiquetteDossier } from '@/lib/ordonnance-versions'
 
 /** Ce que la chronologie a besoin de savoir d'un certificat — pas la table
  *  entière : le dossier n'en charge que l'en-tête, et recopier le contenu de
@@ -115,7 +116,7 @@ export function construireChronologie(d: {
   for (const p of d.prescriptions) {
     evenements.push({
       id: `ordo-${p.id}`, jour: jourDe(p.created_at), nature: 'ordonnance',
-      titre: 'Ordonnance',
+      titre: 'Ordonnance' + etiquetteDossier(p),
       detail: premiereLigne(p.content ?? ''),
     })
   }

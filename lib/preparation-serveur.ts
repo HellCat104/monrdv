@@ -23,6 +23,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { preparer, type Preparation, type DossierPourPreparation } from '@/lib/preparation'
 import { RECALL_OUVERTS } from '@/types'
+import { lireSansRetires } from '@/lib/motifs-dossier'
 
 /** Les colonnes du patient dont la préparation se sert. Lues à part des
  *  colonnes récentes (`conditions`, `anamnese_maj`) : voir plus bas. */
@@ -89,9 +90,12 @@ export async function preparerPlusieurs(
     sansCasser(supabase.from('prescriptions').select('patient_id, created_at')
       .eq('doctor_id', doctorId).in('patient_id', ids)
       .order('created_at', { ascending: false }).limit(2 * ids.length)),
-    sansCasser(supabase.from('patient_documents').select('patient_id, created_at, file_name')
-      .eq('doctor_id', doctorId).in('patient_id', ids)
-      .order('created_at', { ascending: false }).limit(10 * ids.length)),
+    sansCasser(lireSansRetires((f) => {
+      let q = supabase.from('patient_documents').select('patient_id, created_at, file_name')
+        .eq('doctor_id', doctorId).in('patient_id', ids)
+      if (f) q = q.is('archive_le', null)
+      return q.order('created_at', { ascending: false }).limit(10 * ids.length)
+    })),
     sansCasser(supabase.from('recalls').select('patient_id, due_date, reason, status')
       .eq('doctor_id', doctorId).in('patient_id', ids).in('status', RECALL_OUVERTS)
       .order('due_date', { ascending: true })),

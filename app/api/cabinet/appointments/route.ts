@@ -14,7 +14,7 @@ function filtreConfidentiel<T extends { notes?: unknown; consultation_type?: unk
   return confidentiel ? { ...ligne, notes: null, consultation_type: [] } : ligne
 }
 import { createAdminClient } from '@/lib/supabase/server'
-import { getStaffContext } from '@/lib/cabinet'
+import { getStaffContext, getContexteAccueil } from '@/lib/cabinet'
 import { sendAppointmentConfirmationToPatient, sendRescheduleEmailToPatient, sendCancellationEmailToPatient, sendCancellationEmailToDoctor, sendWithTimeout } from '@/lib/email'
 import { displayName } from '@/lib/profession'
 import { formatDateShort } from '@/lib/utils'
@@ -34,7 +34,8 @@ const escapeLike = (s: string) => s.replace(/[\\%_]/g, '\\$&')
 
 // GET /api/cabinet/appointments?date=YYYY-MM-DD — agenda du jour + motifs actifs
 export async function GET(req: NextRequest) {
-  const ctx = await getStaffContext()
+  // Le médecin y lit sa propre salle d'attente (?en_tant_que=medecin).
+  const ctx = await getContexteAccueil(req)
   if (!ctx) return NextResponse.json({ error: 'Non autorisé' }, { status: 401 })
   if (!ctx.permissions.agenda) return NextResponse.json({ error: 'Permission manquante' }, { status: 403 })
 
@@ -210,6 +211,9 @@ export async function GET(req: NextRequest) {
     postes: postesRes.data ?? [],
     // Pour signer les mots du médecin sur l'écran de la secrétaire.
     doctorName: ctx.doctor.name,
+    // Qui regarde : le médecin y échange avec l'accueil, pas avec lui-même.
+    role: ctx.role,
+    ...(ctx.role === 'medecin' ? { doctorId: ctx.doctor.id } : {}),
   })
 }
 
@@ -442,7 +446,7 @@ export async function POST(req: NextRequest) {
 
 // PATCH — présence / paiement / annulation, selon les permissions
 export async function PATCH(req: NextRequest) {
-  const ctx = await getStaffContext()
+  const ctx = await getContexteAccueil(req)
   if (!ctx) return NextResponse.json({ error: 'Non autorisé' }, { status: 401 })
 
   const body = await req.json().catch(() => ({}))

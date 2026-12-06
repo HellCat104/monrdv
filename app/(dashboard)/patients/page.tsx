@@ -149,7 +149,6 @@ export default function PatientsPage() {
   // Documents du patient (analyses, radios scannées…)
   const [documents, setDocuments] = useState<PatientDocument[]>([])
   const [uploadingDoc, setUploadingDoc] = useState(false)
-  const [deleteDocConfirm, setDeleteDocConfirm] = useState<PatientDocument | null>(null)
 
   // Rappels de suivi
   const [recalls, setRecalls] = useState<Recall[]>([])
@@ -574,16 +573,9 @@ export default function PatientsPage() {
     window.open(data.signedUrl, '_blank', 'noopener,noreferrer')
   }
 
-  async function handleDeleteDocument(doc: PatientDocument) {
-    // On supprime d'abord le fichier (donnée de santé) : si ça échoue, on
-    // n'efface pas la ligne en base, pour ne pas laisser de fichier orphelin.
-    const { error: storageErr } = await supabase.storage.from(DOC_BUCKET).remove([doc.file_path])
-    if (storageErr) { alert('Impossible de supprimer le fichier. Réessayez.'); return }
-    const { error } = await supabase.from('patient_documents').delete().eq('id', doc.id)
-    if (error) { alert('La suppression a échoué. Réessayez.'); return }
-    setDocuments((prev) => prev.filter((d) => d.id !== doc.id))
-    setDeleteDocConfirm(null)
-  }
+  // L'effacement d'un document n'existe plus (v108) : un document se RETIRE
+  // du dossier, avec un motif, depuis la fiche patient (onglet Documents).
+  // Le fichier n'est jamais effacé du stockage depuis l'interface.
 
   async function savePatientNotes() {
     if (!selectedPatient) return
@@ -1936,9 +1928,6 @@ export default function PatientsPage() {
                         <button onClick={() => handleDownloadDocument(d)} className="text-gray-300 hover:text-primary-500 shrink-0" title="Télécharger">
                           <Download className="h-4 w-4" />
                         </button>
-                        <button onClick={() => setDeleteDocConfirm(d)} className="text-gray-300 hover:text-red-500 shrink-0 opacity-0 group-hover:opacity-100" title="Supprimer">
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
                       </div>
                     ))}
                   </div>
@@ -2201,32 +2190,6 @@ export default function PatientsPage() {
                   className="flex-1 bg-green-600 hover:bg-green-700"
                 >
                   Signer et verrouiller
-                </Button>
-              </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
-
-      {/* Confirmation suppression d'un document */}
-      <Dialog open={!!deleteDocConfirm} onOpenChange={(o) => !o && setDeleteDocConfirm(null)}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-red-600">
-              <Trash2 className="h-5 w-5" /> Supprimer le document
-            </DialogTitle>
-          </DialogHeader>
-          {deleteDocConfirm && (
-            <div className="space-y-4">
-              <p className="text-sm text-gray-600">
-                Supprimer définitivement <strong>{deleteDocConfirm.file_name}</strong> ?
-              </p>
-              <div className="flex gap-2">
-                <Button variant="outline" onClick={() => setDeleteDocConfirm(null)} className="flex-1">
-                  Annuler
-                </Button>
-                <Button onClick={() => handleDeleteDocument(deleteDocConfirm)} className="flex-1 bg-red-500 hover:bg-red-600">
-                  Supprimer
                 </Button>
               </div>
             </div>

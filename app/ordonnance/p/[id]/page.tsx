@@ -2,7 +2,7 @@
 // renouvellements depuis la fiche patient). Réservée au médecin propriétaire.
 import { notFound, redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { getRecentPrescriptionLines } from '@/lib/ordonnance'
+import { getRecentPrescriptionLines, chargerInfosVersion } from '@/lib/ordonnance'
 import { OrdonnanceEditor } from '../../[id]/OrdonnanceEditor'
 import { canAccess } from '@/lib/plan'
 import { getCabinetLogoUrl } from '@/lib/cabinet-logo-server'
@@ -38,7 +38,7 @@ export default async function OrdonnanceByIdPage({ params, searchParams }: { par
 
   const { data: prescription } = await supabase
     .from('prescriptions')
-    .select('id, content, created_at, appointment_id, patient:patients(id, first_name, last_name, age, allergies)')
+    .select('*, patient:patients(id, first_name, last_name, age, allergies)')
     .eq('id', params.id)
     .eq('doctor_id', doctor.id)
     .single()
@@ -48,13 +48,15 @@ export default async function OrdonnanceByIdPage({ params, searchParams }: { par
   const favorites = ((doctor.prescription_favorites as string[] | null) ?? []).filter((f) => typeof f === 'string')
   // Logo lu à part de la fiche : sans la migration v57, pas de logo, pas de 404.
   const specialites = specialitesDu(doctor)
-  const [recentLines, logoUrl, modeles] = await Promise.all([
+  const [recentLines, logoUrl, modeles, infosVersion] = await Promise.all([
     getRecentPrescriptionLines(supabase, doctor.id, favorites),
     getCabinetLogoUrl(supabase, doctor.id),
     chargerModeles(supabase, specialites),
+    chargerInfosVersion(supabase, doctor.id, prescription),
   ])
 
-  // L'ordonnance rouverte est MODIFIABLE : l'alerte a donc sa place ici aussi.
+  // L'ordonnance rouverte est modifiable tant qu'elle est en brouillon (v107) :
+  // l'alerte a donc sa place ici aussi.
   // Lue à part, comme partout : sans la v87, pas d'alerte, mais l'écran
   // s'ouvre.
   const { data: anam } = await supabase
@@ -69,6 +71,7 @@ export default async function OrdonnanceByIdPage({ params, searchParams }: { par
       appointmentDate={prescription.created_at}
       existingId={prescription.id}
       existingContent={prescription.content}
+      infosVersion={infosVersion}
       favorites={favorites}
       recentLines={recentLines}
       backHref={safeBack(searchParams.back)}

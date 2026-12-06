@@ -8,6 +8,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/server'
 import { requireDentiste, estUuid } from '@/lib/dentaire-server'
 import { pointsDeCloture } from '@/lib/espace-dentaire'
+import { lireSansRetires } from '@/lib/motifs-dossier'
 
 export const dynamic = 'force-dynamic'
 
@@ -37,8 +38,11 @@ export async function GET(req: NextRequest) {
       .eq('doctor_id', ctx.doctor.id).eq('appointment_id', rdvId)),
     compter(ctx.supabase.from('prescriptions').select('id', { count: 'exact', head: true })
       .eq('doctor_id', ctx.doctor.id).eq('appointment_id', rdvId)),
-    compter(ctx.supabase.from('patient_documents').select('id', { count: 'exact', head: true })
-      .eq('doctor_id', ctx.doctor.id).eq('appointment_id', rdvId)),
+    compter(lireSansRetires((f) => {
+      let q = ctx.supabase.from('patient_documents').select('id', { count: 'exact', head: true })
+        .eq('doctor_id', ctx.doctor.id).eq('appointment_id', rdvId)
+      return f ? q.is('archive_le', null) : q
+    })),
   ])
   const consults = consultRes.error ? [] : consultRes.data ?? []
   const ecrite = consults.length > 0

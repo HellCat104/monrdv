@@ -1,7 +1,7 @@
 // Résout le contexte « secrétaire » de l'utilisateur connecté.
 // Une secrétaire n'est pas dans `doctors` : ses données passent par le client
 // admin (service_role) après vérification de son appartenance à cabinet_staff.
-import { createClient, createAdminClient } from '@/lib/supabase/server'
+import { createClient, createAdminClient, type ActeurServeur } from '@/lib/supabase/server'
 import { DEFAULT_STAFF_PERMISSIONS, type CabinetStaff, type StaffPermissions } from '@/types'
 import { canAccess } from '@/lib/plan'
 
@@ -118,4 +118,76 @@ export async function getStaffContext(): Promise<StaffContext | null> {
 
   const doctorPublic = { id: doctor.id, name: doctor.name, specialty: doctor.specialty, city: doctor.city }
   return { email: user.email, staff: staff as CabinetStaff, doctor: doctorPublic, permissions, confidential }
+}
+
+/** La secrétaire connectée, comme AUTEUR d'une écriture faite par le serveur
+ *  pour son compte (journal médical, v106). Vient de getStaffContext, donc
+ *  d'une session vérifiée. */
+export function acteurSecretaire(ctx: StaffContext): ActeurServeur {
+  const staff = ctx.staff as CabinetStaff & { auth_user_id?: string | null }
+  return { role: 'secretaire', userId: staff.auth_user_id ?? null, email: ctx.email, nom: staff.name ?? null }
+}
+
+// ── Le poste d'accueil, ouvert au médecin ──────────────────────────────────
+//
+// Le médecin a sa propre « Salle d'attente », qui est EXACTEMENT celle de sa
+// secrétaire : même écran, mêmes données, mêmes règles de pointage. Plutôt
+// que d'écrire une seconde route qui divergerait au premier correctif, les
+// routes de l'accueil acceptent le médecin lorsqu'il le DEMANDE
+// (`?en_tant_que=medecin`). Sans ce paramètre, rien ne change : une personne
+// qui serait à la fois médecin et secrétaire d'un autre cabinet garde, sur
+// l'écran de la secrétaire, le cabinet de la secrétaire.
+//
+// Le médecin est chez lui : toutes les permissions de l'accueil, dans la
+// limite de son forfait. Jamais de mode confidentiel contre lui-même.
+
+export interface ContexteAccueil {
+  role: 'medecin' | 'secretaire'
+  email: string
+  doctor: { id: string; name: string; specialty: string | null; city: string | null }
+  permissions: StaffPermissions
+  confidential: boolean
+}
+
+export async function getContexteMedecinAccueil(): Promise<ContexteAccueil | null> {
+  const supabase = createClient()
+  const { data: { user }, error: errUser } = await supabase.auth.getUser()
+  if (errUser?.name === 'AuthRetryableFetchError') throw new BaseInjoignable(errUser.message)
+  if (!user?.email) return null
+  const { data: doctor, error } = await supabase
+    .from('doctors')
+    .select('id, name, specialty, city, plan')
+    .eq('email', user.email)
+    .maybeSingle()
+  if (error) throw new BaseInjoignable(error.message)
+  if (!doctor) return null
+
+  const tout = Object.fromEntries(
+    Object.keys(DEFAULT_STAFF_PERMISSIONS).map((k) => [k, true]),
+  ) as unknown as StaffPermissions
+  // Le forfait borne le médecin comme il borne sa secrétaire.
+  if (!canAccess(doctor.plan, 'payments')) { tout.payments = false; tout.caisse_day = false }
+  if (!canAccess(doctor.plan, 'records')) {
+    tout.patients_medical = false; tout.vitals_entry = false
+    tout.quotes_view = false; tout.quotes_payment = false
+  }
+  if (!canAccess(doctor.plan, 'prescriptions')) tout.prescriptions_view = false
+  if (!canAccess(doctor.plan, 'stock')) tout.stock = false
+  if (!canAccess(doctor.plan, 'invoicing')) tout.factures = false
+
+  return {
+    role: 'medecin',
+    email: user.email,
+    doctor: { id: doctor.id, name: doctor.name, specialty: doctor.specialty, city: doctor.city },
+    permissions: tout,
+    confidential: false,
+  }
+}
+
+/** Le contexte de l'accueil pour une requête : le médecin s'il le demande,
+ *  sinon la secrétaire (comportement inchangé). */
+export async function getContexteAccueil(req: { nextUrl: URL }): Promise<ContexteAccueil | null> {
+  if (req.nextUrl.searchParams.get('en_tant_que') === 'medecin') return getContexteMedecinAccueil()
+  const ctx = await getStaffContext()
+  return ctx ? { role: 'secretaire', email: ctx.email, doctor: ctx.doctor, permissions: ctx.permissions, confidential: ctx.confidential } : null
 }
