@@ -45,6 +45,7 @@ const MODULES = [
   'lib/file-attente.ts',
   'lib/motifs-dossier.ts',
   'lib/medecins-accueil.ts',
+  'lib/presence.ts',
 ]
 
 rmSync(atelier, { recursive: true, force: true })

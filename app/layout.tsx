@@ -3,6 +3,7 @@ import { Inter } from 'next/font/google'
 import Script from 'next/script'
 import './globals.css'
 import VersionPerimee from '@/components/shared/VersionPerimee'
+import Presence from '@/components/shared/Presence'
 
 const inter = Inter({ subsets: ['latin'] })
 
@@ -85,6 +86,9 @@ export default function RootLayout({
         {/* Un onglet resté ouvert sur une version remplacée se recharge de
             lui-même au lieu de rester cassé (components/shared/VersionPerimee). */}
         <VersionPerimee />
+        {/* Les jours où chaque cabinet utilise MonRDV (page d'administration).
+            Aucune requête sans session ; les patients ne sont pas enregistrés. */}
+        <Presence />
         {/* Google Analytics APRÈS que la page est devenue utilisable.
             Mesuré le 16-11-2026 : gtag.js pèse 196 ko compressés (595 ko
             bruts) — plus que tout le code de l'accueil hors Sentry. Placé

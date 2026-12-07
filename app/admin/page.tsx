@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
+import ActiviteCabinet, { type Presence } from '@/components/admin/ActiviteCabinet'
 
 interface DoctorRow {
   id: string
@@ -62,6 +63,7 @@ export default function AdminPage() {
   const [subFilter, setSubFilter] = useState<SubFilter>('all')
   const [actionLoading, setActionLoading] = useState<string | null>(null)
   const [toast, setToast]         = useState<{ message: string; type: 'success' | 'error' } | null>(null)
+  const [presence, setPresence]   = useState<Presence | null>(null)
 
   // Dialogs
   const [rejectDialog, setRejectDialog]         = useState<{ open: boolean; id: string; name: string }>({ open: false, id: '', name: '' })
@@ -129,11 +131,20 @@ export default function AdminPage() {
     }
   }, [])
 
+  // Jours d'utilisation de chaque cabinet : une erreur ici ne gêne rien d'autre.
+  const loadPresence = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/presence')
+      if (res.ok) setPresence(await res.json())
+    } catch { /* silencieux */ }
+  }, [])
+
   useEffect(() => { loadCounts() }, [loadCounts])
+  useEffect(() => { loadPresence() }, [loadPresence])
   useEffect(() => { loadDoctors(filter) }, [filter, loadDoctors])
 
   async function refresh() {
-    await Promise.all([loadDoctors(filter), loadCounts()])
+    await Promise.all([loadDoctors(filter), loadCounts(), loadPresence()])
   }
 
   // Médecins filtrés côté client (sub-filtre actif/inactif sur les approuvés)
@@ -301,6 +312,22 @@ export default function AdminPage() {
         </button>
       </div>
 
+      {/* Jours d'utilisation : légende, ou rappel que la migration manque */}
+      {presence && !presence.disponible && (
+        <p className="mb-4 rounded-lg bg-amber-50 px-4 py-2 text-sm text-amber-800">
+          Le suivi des jours d’utilisation n’est pas encore activé (migration v109 à passer).
+        </p>
+      )}
+      {presence?.disponible && (filter === 'approved' || filter === 'all') && (
+        <p className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500">
+          <span>30 derniers jours, heure du Maroc :</span>
+          <span className="inline-flex items-center gap-1"><span className="h-3 w-3 rounded-[3px] bg-emerald-600" />médecin connecté</span>
+          <span className="inline-flex items-center gap-1"><span className="h-3 w-3 rounded-[3px] bg-emerald-300" />secrétaire seule</span>
+          <span className="inline-flex items-center gap-1"><span className="h-3 w-3 rounded-[3px] bg-gray-200" />personne</span>
+          <span className="inline-flex items-center gap-1"><span className="h-3 w-3 rounded-[3px] border border-dashed border-gray-300" />pas encore suivi</span>
+        </p>
+      )}
+
       {/* Liste */}
       {loading ? (
         <div className="space-y-3">
@@ -401,6 +428,10 @@ export default function AdminPage() {
                           <span className="ml-2 text-red-400">Motif : {doctor.rejection_reason}</span>
                         )}
                       </p>
+
+                      {doctor.status === 'approved' && presence?.disponible && (
+                        <ActiviteCabinet presence={presence} doctorId={doctor.id} />
+                      )}
 
                       {doctor.date_expiration && (
                         <p className={`text-xs mt-0.5 ${
