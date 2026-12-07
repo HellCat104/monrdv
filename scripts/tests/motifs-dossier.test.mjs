@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   champsRetires, lireMotif, enteteMotif, separerDocuments, messageRefusDocument,
-  colonneRetraitAbsente, lireSansRetires,
+  colonneRetraitAbsente, lireSansRetires, lireDocumentsPartages,
   MOTIFS_INFO_CLINIQUE, MOTIFS_RETRAIT_DOCUMENT,
 } from './motifs-dossier.js'
 
@@ -66,4 +66,46 @@ test('sans la v108, la lecture relit sans filtre au lieu de rendre une liste vid
   assert.deepEqual(appels2, [true])
   // Une autre erreur n'est pas maquillée.
   assert.equal(colonneRetraitAbsente({ code: '42501', message: 'permission denied' }), false)
+})
+
+// Phase 0 bis (v110) : le patient ne voit que les documents partagés.
+const absente = (col) => ({ data: null, error: { code: '42703', message: `column patient_documents.${col} does not exist` } })
+
+test('espace patient : avec la v110, une seule lecture, filtrée sur le retrait ET le partage', async () => {
+  const appels = []
+  const r = await lireDocumentsPartages(async (retires, partage) => { appels.push([retires, partage]); return { data: [{ id: 'a' }], error: null } })
+  assert.deepEqual(appels, [[true, true]])
+  assert.deepEqual(r.data, [{ id: 'a' }])
+})
+
+test('espace patient : v108 passée, v110 en attente → on relit comme avant (retirés seulement)', async () => {
+  const appels = []
+  const r = await lireDocumentsPartages(async (retires, partage) => {
+    appels.push([retires, partage])
+    return partage ? absente('visible_patient') : { data: [{ id: 'b' }], error: null }
+  })
+  assert.deepEqual(appels, [[true, true], [true, false]])
+  assert.deepEqual(r.data, [{ id: 'b' }])
+})
+
+test('espace patient : ni v108 ni v110 → lecture sans filtre, la liste ne se vide pas', async () => {
+  const appels = []
+  const r = await lireDocumentsPartages(async (retires, partage) => {
+    appels.push([retires, partage])
+    if (partage) return absente('visible_patient')
+    if (retires) return absente('archive_le')
+    return { data: [{ id: 'c' }], error: null }
+  })
+  assert.deepEqual(appels, [[true, true], [true, false], [false, false]])
+  assert.deepEqual(r.data, [{ id: 'c' }])
+})
+
+test("espace patient : une erreur d'accès n'est jamais contournée en relisant sans filtre", async () => {
+  const appels = []
+  const r = await lireDocumentsPartages(async (retires, partage) => {
+    appels.push([retires, partage])
+    return { data: null, error: { code: '42501', message: 'permission denied' } }
+  })
+  assert.deepEqual(appels, [[true, true]])
+  assert.equal(r.error.code, '42501')
 })

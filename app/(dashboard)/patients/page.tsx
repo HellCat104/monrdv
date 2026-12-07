@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import PartageDocument from '@/components/dashboard/PartageDocument'
 import DentalChart from '@/components/dashboard/DentalChart'
 import GrowthChart from '@/components/dashboard/GrowthChart'
 import VaccinationCard from '@/components/dashboard/VaccinationCard'
@@ -1925,6 +1926,7 @@ export default function PatientsPage() {
                           <p className="text-sm text-gray-700 truncate hover:text-primary-600">{d.file_name}</p>
                           <p className="text-[11px] text-gray-400">{formatDateShort(d.created_at.slice(0, 10))}</p>
                         </button>
+                        <PartageDocument doc={d} onChange={(maj) => setDocuments((prev) => prev.map((x) => (x.id === maj.id ? maj : x)))} />
                         <button onClick={() => handleDownloadDocument(d)} className="text-gray-300 hover:text-primary-500 shrink-0" title="Télécharger">
                           <Download className="h-4 w-4" />
                         </button>

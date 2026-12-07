@@ -11,6 +11,7 @@
 import { useEffect, useState, useCallback, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import PartageDocument from '@/components/dashboard/PartageDocument'
 import { AppointmentList, type PaymentPayload } from '@/components/dashboard/AppointmentList'
 import GrowthChart from '@/components/dashboard/GrowthChart'
 import VaccinationCard from '@/components/dashboard/VaccinationCard'
@@ -2166,6 +2167,7 @@ export default function PatientDossier({
                         <button onClick={() => downloadDocument(d)} className="text-sm text-primary-600 hover:underline truncate flex items-center gap-1.5 min-w-0 flex-1 text-left"><Download className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">{d.file_name}</span></button>
                         {/* Retirer, jamais effacer : le document reste
                             consultable plus bas, avec la raison. */}
+                        <PartageDocument doc={d} onChange={(maj) => setDocuments((prev) => prev.map((x) => (x.id === maj.id ? maj : x)))} />
                         <button onClick={() => setDocARetirer(d)} className="text-[11px] text-gray-300 hover:text-red-500 shrink-0" title="Retirer ce document du dossier">Retirer</button>
                       </div>
                       {estGastro && d.categorie && (

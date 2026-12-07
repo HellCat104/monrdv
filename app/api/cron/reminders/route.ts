@@ -161,7 +161,6 @@ export async function GET(req: NextRequest) {
             patientName: `${patient.first_name} ${patient.last_name}`,
             doctorName: doctor.name ?? 'votre médecin',
             specialty: doctor.specialty ?? '',
-            reason: rec.reason,
             bookingUrl: `${APP_URL}/dr-${doctor.slug}`,
           })
           if (ok) {

@@ -22,6 +22,12 @@ import ServiceIndisponible from '@/components/ServiceIndisponible'
  * rattache rien : s'inscrire avec l'e-mail d'autrui ne doit donner aucun droit.
  *
  * On ne touche JAMAIS une fiche déjà rattachée à un autre compte.
+ *
+ * Et seulement les fiches NÉES D'UNE RÉSERVATION EN LIGNE (v110,
+ * `cree_en_ligne`). Une fiche saisie au cabinet porte souvent l'adresse
+ * d'un proche — e-mail familial, celui du conjoint, d'un enfant majeur — :
+ * la rattacher d'office ouvrait le dossier médical à cette autre personne.
+ * Ces fiches-là se rattachent par la fusion, côté médecin.
  */
 async function rattacherFichesInvite(userId: string, email: string | undefined, verifie: boolean) {
   if (!verifie || !email) return
@@ -31,7 +37,11 @@ async function rattacherFichesInvite(userId: string, email: string | undefined, 
       .from('patients')
       .update({ user_id: userId })
       .is('user_id', null)
+      .eq('cree_en_ligne', true)
       .ilike('email', email)
+    // Sans la v110, la colonne manque et rien n'est rattaché : on ne revient
+    // PAS à l'ancien rattachement large — mieux vaut un espace vide quelques
+    // heures qu'un dossier ouvert à un proche.
     if (error) console.error('[espace patient] rattachement impossible :', error.message)
   } catch (e) {
     // Un échec ne doit jamais empêcher l'accès à l'espace : au pire, la page

@@ -9,7 +9,7 @@ import GrowthChart from '@/components/dashboard/GrowthChart'
 import { format } from 'date-fns'
 import { FolderHeart, Pill, Activity, Paperclip, HeartPulse, Download, Stethoscope, FileCheck, Baby, Syringe, Calendar } from 'lucide-react'
 import { displayName } from '@/lib/profession'
-import { lireSansRetires } from '@/lib/motifs-dossier'
+import { lireDocumentsPartages } from '@/lib/motifs-dossier'
 
 export const dynamic = 'force-dynamic'
 
@@ -43,10 +43,12 @@ export default async function MonDossierPage() {
       // remplacée, ni ordonnance annulée (v107).
       admin.from('prescriptions').select('id, content, created_at, patient_id').in('patient_id', ids).eq('statut', 'finalisee').order('created_at', { ascending: false }),
       admin.from('vital_signs').select('id, measured_at, values, patient_id').in('patient_id', ids).order('measured_at', { ascending: false }).limit(60),
-      // Un document retiré du dossier (v108) ne se montre pas au patient.
-      lireSansRetires((f) => {
+      // Le patient ne voit ni un document retiré du dossier (v108), ni un
+      // document que le médecin garde au cabinet (v110).
+      lireDocumentsPartages((retires, partage) => {
         let q = admin.from('patient_documents').select('id, file_name, file_type, created_at, patient_id').in('patient_id', ids)
-        if (f) q = q.is('archive_le', null)
+        if (retires) q = q.is('archive_le', null)
+        if (partage) q = q.eq('visible_patient', true)
         return q.order('created_at', { ascending: false })
       }),
       // Certificats : trace uniquement (titre + motif) — jamais le contenu

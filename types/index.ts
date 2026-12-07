@@ -431,6 +431,8 @@ export interface PatientDocument {
   archive_par_nom?: string | null
   motif_archive?: string | null
   motif_archive_type?: string | null
+  /** Montré au patient dans son espace (v110). Absent = migration non passée. */
+  visible_patient?: boolean
 }
 
 // Ce qu'un dossier reçoit de l'extérieur. Rangés dans une seule liste de noms

@@ -277,9 +277,12 @@ export async function sendRecallEmailToPatient(params: {
   patientName: string
   doctorName: string
   specialty: string
-  reason?: string | null
   bookingUrl: string
 }): Promise<boolean> {
+  // Le MOTIF du rappel n'est volontairement pas transmis : c'est une
+  // donnée de santé libre (« contrôle grain de beauté », « suivi dépression »…)
+  // et un e-mail se lit sur un écran verrouillé, une boîte partagée, un
+  // ordinateur familial. Le patient retrouve le détail auprès du cabinet.
   return envoyerVerifie('rappel de suivi (patient)', {
     to: params.patientEmail,
     subject: `Suivi médical — Reprenez rendez-vous avec Dr. ${params.doctorName}`,
@@ -291,7 +294,6 @@ export async function sendRecallEmailToPatient(params: {
           <div style="background: white; padding: 32px; border: 1px solid #e5e7eb; border-radius: 0 0 12px 12px;">
             <p style="color: #374151;">Bonjour ${h(params.patientName)},</p>
             <p style="color: #374151;">Dr. ${h(params.doctorName)} (${h(params.specialty)}) vous invite à reprendre rendez-vous pour votre suivi.</p>
-            ${params.reason ? `<div style="background: #f0f9ff; border-left: 4px solid #0EA5E9; padding: 16px 20px; margin: 20px 0; border-radius: 0 8px 8px 0;"><p style="margin: 0; color: #374151;"><strong>Motif :</strong> ${h(params.reason)}</p></div>` : ''}
             <p style="text-align: center; margin: 28px 0;">
               <a href="${params.bookingUrl}" style="background: #0EA5E9; color: white; text-decoration: none; padding: 13px 28px; border-radius: 10px; font-weight: bold; display: inline-block;">Prendre rendez-vous</a>
             </p>

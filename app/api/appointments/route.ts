@@ -454,6 +454,17 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Erreur création patient' }, { status: 500 })
     }
     patientId = newPatient.id
+
+    // Fiche née EN LIGNE (v110) : elle seule pourra se rattacher d'elle-même
+    // au compte patient vérifié qui porte son e-mail (espace patient). Une
+    // fiche saisie au cabinet, elle, peut porter l'adresse d'un proche.
+    // Écriture séparée et non bloquante : sans la v110 la colonne manque, et
+    // la réservation doit aboutir quoi qu'il arrive.
+    if (isPublic) {
+      const { error: origineErr } = await db.from('patients')
+        .update({ cree_en_ligne: true }).eq('id', patientId)
+      if (origineErr) console.error('[réservation] origine « en ligne » non posée :', origineErr.message)
+    }
   }
 
   // Spécialité choisie : validée contre les spécialités du médecin (jamais le client).

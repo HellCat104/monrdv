@@ -152,3 +152,18 @@ export async function lireSansRetires<R extends { error: { code?: string; messag
   const r = await construire(true)
   return colonneRetraitAbsente(r.error) ? construire(false) : r
 }
+
+/**
+ * Lit les documents que le PATIENT peut voir : ni retirés (v108), ni gardés
+ * au cabinet (`visible_patient`, v110). Si une de ces colonnes manque, on
+ * relit comme avant la migration correspondante : avant la v110, tout
+ * document non retiré était montré — la liste ne se vide donc pas pendant
+ * l'attente de la migration, elle reste ce qu'elle était.
+ */
+export async function lireDocumentsPartages<R extends { error: { code?: string; message?: string } | null }>(
+  construire: (filtrerRetires: boolean, filtrerPartage: boolean) => PromiseLike<R>,
+): Promise<R> {
+  const r = await construire(true, true)
+  if (!colonneRetraitAbsente(r.error)) return r
+  return lireSansRetires((f) => construire(f, false))
+}
