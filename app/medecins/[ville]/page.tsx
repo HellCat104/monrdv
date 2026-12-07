@@ -25,6 +25,7 @@ import {
 } from '@/lib/seo-slugs'
 import { typeSchemaPraticien } from '@/lib/seo-schema'
 import { LogoMonRDV } from '@/components/shared/LogoMonRDV'
+import { PhotoPraticien } from '@/components/shared/PhotoPraticien'
 import { MapPin, Clock } from 'lucide-react'
 
 const APP_URL = (process.env.NEXT_PUBLIC_APP_URL || 'https://www.monrdv.co.ma').replace(/\/$/, '')
@@ -42,6 +43,7 @@ interface Praticien {
   city: string | null
   address: string | null
   appointment_duration: number | null
+  photo_url?: string | null
 }
 
 const tousLesPraticiens = cache(async (): Promise<Praticien[]> => {
@@ -49,7 +51,7 @@ const tousLesPraticiens = cache(async (): Promise<Praticien[]> => {
     const supabase = createAdminClient()
     const { data, error } = await supabase
       .from('doctors')
-      .select('id, name, specialty, specialties, slug, city, address, appointment_duration')
+      .select('id, name, specialty, specialties, slug, city, address, appointment_duration, photo_url')
       .eq('status', 'approved')
       .eq('subscription_status', 'actif')
     if (error) {
@@ -238,9 +240,7 @@ export default async function MedecinsVillePage({ params }: Props) {
                       {liste.map((d) => (
                         <div key={`${sp}-${d.id}`} className="bg-white rounded-2xl border border-gray-100 p-5 flex items-center justify-between gap-4 shadow-sm hover:shadow-md transition-shadow">
                           <div className="flex items-center gap-4 min-w-0">
-                            <div className="w-12 h-12 rounded-2xl bg-primary-100 text-primary-600 flex items-center justify-center font-bold text-lg shrink-0">
-                              {d.name.charAt(0)}
-                            </div>
+                            <PhotoPraticien nom={d.name} photo={d.photo_url} taille="md" />
                             <div className="min-w-0">
                               <h3 className="font-semibold text-gray-900">{displayName(d.name, d.specialty)}</h3>
                               <p className="text-sm text-primary-600">{sp}</p>

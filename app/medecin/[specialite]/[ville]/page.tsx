@@ -27,6 +27,7 @@ import {
 import { MapPin, Clock } from 'lucide-react'
 import { typeSchemaPraticien } from '@/lib/seo-schema'
 import { LogoMonRDV } from '@/components/shared/LogoMonRDV'
+import { PhotoPraticien } from '@/components/shared/PhotoPraticien'
 
 const APP_URL = (process.env.NEXT_PUBLIC_APP_URL || 'https://www.monrdv.co.ma').replace(/\/$/, '')
 
@@ -54,6 +55,7 @@ interface Praticien {
   // diffèrent que par le nom de la ville — soit un quasi-doublon.
   address: string | null
   appointment_duration: number | null
+  photo_url?: string | null
 }
 
 // Un seul chargement par rendu, partagé par generateMetadata, la liste et les
@@ -67,7 +69,7 @@ const tousLesPraticiens = cache(async (): Promise<Praticien[]> => {
     const supabase = createAdminClient()
     const { data, error } = await supabase
       .from('doctors')
-      .select('id, name, specialty, specialties, slug, city, address, appointment_duration')
+      .select('id, name, specialty, specialties, slug, city, address, appointment_duration, photo_url')
       .eq('status', 'approved')
       .eq('subscription_status', 'actif')
     if (error) {
@@ -327,9 +329,7 @@ export default async function MedecinSpecialiteVillePage({ params }: Props) {
               {liste.map((d) => (
                 <div key={d.id} className="bg-white rounded-2xl border border-gray-100 p-6 flex items-center justify-between gap-4 shadow-sm hover:shadow-md transition-shadow">
                   <div className="flex items-center gap-4">
-                    <div className="w-14 h-14 rounded-2xl bg-primary-100 text-primary-600 flex items-center justify-center font-bold text-xl shrink-0">
-                      {d.name.charAt(0)}
-                    </div>
+                    <PhotoPraticien nom={d.name} photo={d.photo_url} taille="lg" />
                     <div>
                       <h2 className="font-semibold text-gray-900">{displayName(d.name, d.specialty)}</h2>
                       <p className="text-sm text-primary-600">{specialite}</p>
