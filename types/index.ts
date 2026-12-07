@@ -918,6 +918,12 @@ export function isGastroDoctor(specialties: (string | null | undefined)[]): bool
   return specialties.some((s) => !!s && /gastro/i.test(s))
 }
 
+// Dermatologie (phase 1, 7 déc. 2026). « dermato » couvre « Dermatologue »,
+// « Dermatologie » et « Dermato-vénérologue ».
+export function isDermatoDoctor(specialties: (string | null | undefined)[]): boolean {
+  return specialties.some((s) => !!s && /dermato/i.test(s))
+}
+
 export function isPsychiatricDoctor(specialties: (string | null | undefined)[]): boolean {
   return specialties.some((s) => !!s && /psychiatr|pédopsy|pedopsy/i.test(s))
 }

@@ -5,8 +5,8 @@ Fichier de suivi du chantier « module Dermatologie complet ». Mis à jour à l
 | Phase | Objet | État |
 |---|---|---|
 | 0 | Audit complet (lecture seule) | Terminée et validée le 7 déc. 2026 |
-| 0 bis | Socle de sécurité préalable (toutes spécialités) | **Développée le 7 déc. 2026 — migration v110 à lancer, en attente de validation** |
-| 1 | Structure, ouverture de la branche, navigation, tableau de bord | — |
+| 0 bis | Socle de sécurité préalable (toutes spécialités) | Terminée, v110 passée, en ligne le 7 déc. 2026 |
+| 1 | Structure, ouverture de la branche, navigation, tableau de bord | **Développée le 7 déc. 2026 — migration v111 à lancer, en attente de validation** |
 | 2 | Dossier patient dermatologique | — |
 | 3 | Consultation dermatologique | — |
 | 4 | Cartographie corporelle et photographies | — |
@@ -152,14 +152,51 @@ Corrige pour **toutes les spécialités** les failles 1, 2, 3, 4, 5 et 7 du § E
 
 ---
 
+## Phase 1 — Structure et navigation (7 déc. 2026)
+
+| Élément | Réalisation | Où |
+|---|---|---|
+| Reconnaissance | `isDermatoDoctor` (« dermato » : Dermatologue, Dermatologie, Dermato-vénérologue). | `types/index.ts` |
+| Cabinet complet | « dermato » ajouté aux branches développées, côté application ET côté base (le déclencheur v78 ne rétrograde plus le dermatologue). | `lib/plan.ts`, migration v111 |
+| Plusieurs spécialités | Choisies dans Paramètres (existant : spécialité principale + supplémentaires). La dermatologie l’emporte sur les autres branches pour l’interface. | `Sidebar.tsx`, `lib/ordonnance.ts` |
+| Navigation | Tableau de bord, Rendez-vous, Salle d’attente, Patients, Factures, Statistiques (communs) + **Mes modèles** et **Stock** ouverts au dermatologue. | `Sidebar.tsx` |
+| Modèles d’ordonnance | Catégories dermatologiques (acné, eczéma, psoriasis, mycoses, urticaire, rosacée, phanères, pigmentation, après acte/biopsie, courantes) ; sélecteur de modèles dans l’ordonnance. Aucune posologie livrée. | `lib/dermato.ts` |
+| Stock | Catégories dermatologiques (injectables, consommables d’actes, biopsie et petite chirurgie, pansements, dermocosmétique…). Lots : phase 8. | `lib/dermato.ts`, `lib/stock.ts` |
+| Tableau de bord | Encart « Ma journée » : en attente, en consultation, à venir, terminées (rendez-vous du jour déjà chargés) ; raccourcis Nouveau patient, Nouveau rendez-vous, Salle d’attente, Dossiers, Ordonnances types, Stock, Statistiques. Alertes de stock affichées. Rappels de suivi, chiffres du mois, RDV du jour et de demain : existants. | `AccueilDermato.tsx`, `dashboard/page.tsx` |
+| Raccourcis directs | `/patients?nouveau=1` et `/appointments?nouveau=1` ouvrent la fenêtre de création (ajout neutre pour les autres spécialités). | pages Patients, Rendez-vous |
+
+### Décisions
+
+- **Pas d’entrée de menu sans écran** : Photographies (phase 4), Actes et Protocoles (phase 6), Biopsies et examens (phase 7) apparaîtront avec leur écran. Consultations : parcours existant (salle d’attente → consultation, trame générale) jusqu’à la phase 3.
+- Biopsies attendues, résultats non lus, séances à venir, impayés : ajoutés au tableau de bord dans leurs phases (7, 6, 8).
+- Effet sur les autres branches : aucun, sauf un praticien qui cumulerait dermatologie ET gastro/dentaire — il passe à l’interface dermatologique (décision d’Asmaa).
+- Aucun dermatologue n’est changé de forfait par la migration : l’administration ouvre le Cabinet complet au cas par cas.
+
+### Tests
+
+- 164 tests unitaires (dont 6 nouveaux : reconnaissance, branches, modèles, stock, compteurs) : tous réussis.
+- Types et compilation complète : réussis.
+- v111 rejouée deux fois sur base jetable : 10 cas conformes (dermato ouvert ; généraliste, pédiatre, dentiste, gastro inchangés ; cardiologue, chirurgien général refusés).
+- Rendu de l’accueil vérifié dans le navigateur (ordinateur et téléphone 375 px, sans défilement horizontal) sur une page d’aperçu à données fictives, supprimée ensuite.
+- Non vérifié : parcours connecté complet (pas de base en local).
+
+---
+
 ## Décisions architecturales
 
-_(aucune encore — en attente de validation de la phase 0)_
+Réponses d’Asmaa aux questions G (7 déc. 2026) :
+
+1. **Médicaments** : base marocaine réelle demandée (cabdivin.com, med.ma proposés). Asmaa déclare disposer de l’autorisation de réutilisation des deux sites (7 déc. 2026) ; collecte lancée ; base datée et sourcée, jamais inventée.
+2. **CIM-10 dès la première version** : recherche par code ou par intitulé (« Acné vulgaire » sans connaître le code) ; plusieurs diagnostics, un principal et des secondaires ; diagnostic libre si aucun code ne convient ; modification sans perte d’historique ; modèle extensible vers la CIM-11.
+3. **Stock** : suivi par lots — oui ; stock négatif — accepté (comme aujourd’hui).
+4. **Photos** : « fais au mieux » — choix technique laissé à l’équipe (voir phase 4).
+5. **Plusieurs spécialités** : le médecin choisit ses spécialités dans les Paramètres. Un dermatologue garde l’interface dermatologique (notes par fiche patient, etc.).
 
 ## Tests effectués
 
 - Phase 0 : aucun (audit en lecture seule).
 - Phase 0 bis : voir sa section.
+- Phase 1 : voir sa section.
 
 ## Problèmes connus
 
@@ -167,6 +204,6 @@ Voir E.
 
 ## Tâches restantes
 
-- Phase 0 bis : lancer la v110 (après le contrôle en tête du fichier), valider, puis mise en ligne.
+- Phase 1 : lancer la v111, valider, mettre en ligne ; ouvrir le Cabinet complet aux dermatologues concernés (administration).
 - Faille 6 (quota) à planifier.
 - Phases 1 à 10 ; questions G en attente.

@@ -6,11 +6,12 @@ import BandeauStock from '@/components/dashboard/BandeauStock'
 import RappelsDus from '@/components/dashboard/RappelsDus'
 import ConversationsAReprendre from '@/components/dashboard/ConversationsAReprendre'
 import MaJournee, { type RdvDuJour } from '@/components/dashboard/MaJournee'
+import AccueilDermato from '@/components/dashboard/AccueilDermato'
 import { AppointmentList } from '@/components/dashboard/AppointmentList'
 import { withConsultationSummary } from '@/lib/consultation-summary'
 import { canAccess } from '@/lib/plan'
 import { isDentalDoctor } from '@/lib/dental'
-import { isGeneralDoctor, specialitesDu } from '@/types'
+import { isGeneralDoctor, isDermatoDoctor, specialitesDu } from '@/types'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Calendar, CheckCircle, AlertTriangle, ChevronRight, Banknote } from 'lucide-react'
 import Link from 'next/link'
@@ -118,6 +119,7 @@ export default async function DashboardPage() {
   const todayFormatted = format(getNowInMaroc(), 'EEEE d MMMM yyyy', { locale: fr })
   const estDentiste = isDentalDoctor([doctor.specialty, ...((doctor.specialties as string[] | null) ?? [])])
   const estGeneraliste = isGeneralDoctor(specialitesDu(doctor))
+  const estDermato = isDermatoDoctor(specialitesDu(doctor))
 
   // Calcul jours restants d'abonnement
   let daysLeft: number | null = null
@@ -207,6 +209,12 @@ export default async function DashboardPage() {
         />
       )}
 
+      {/* DERMATOLOGIE — la journée et les raccourcis, en tête. Réservé au
+          forfait qui porte l'interface médecin (Cabinet complet). */}
+      {acces && estDermato && (
+        <AccueilDermato rendezVous={todayAppointments ?? []} stock={accesStock} />
+      )}
+
       <ConversationsAReprendre />
       <RappelsDus />
       {/* Laboratoire : couronnes, bridges, prothèses — un objet de cabinet
@@ -219,7 +227,7 @@ export default async function DashboardPage() {
           faut aller consulter ne sert à rien — on s'en aperçoit au fauteuil,
           et il est trop tard. L'encart ne s'affiche que s'il y a quelque
           chose à dire. */}
-      {estDentiste && accesStock && <BandeauStock />}
+      {(estDentiste || (estDermato && acces)) && accesStock && <BandeauStock />}
 
       {/* Les trois chiffres du mois, en tête — c'est la place que la
           praticienne leur a choisie. Le taux d'absentéisme, lui, ne revient

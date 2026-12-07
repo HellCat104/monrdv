@@ -8,6 +8,8 @@
 // Aucun catalogue, aucun fournisseur, aucun tarif n'est livré. Les catégories
 // ci-dessous servent à RANGER ; le praticien peut en saisir une autre.
 
+import { CATEGORIES_STOCK_DERMATO } from '@/lib/dermato'
+
 export interface ArticleStock {
   id: string
   nom: string
@@ -69,7 +71,8 @@ export const CATEGORIES_STOCK_DENTAIRE = [
 /** Les catégories proposées à cette spécialité. Le module est générique : seuls
  *  les intitulés changent, et un cabinet qui n'est pas dentaire garde une liste
  *  neutre plutôt qu'« Endodontie ». */
-export function categoriesStock(dentaire: boolean): string[] {
+export function categoriesStock(dentaire: boolean, dermato = false): string[] {
+  if (dermato) return CATEGORIES_STOCK_DERMATO
   return dentaire
     ? CATEGORIES_STOCK_DENTAIRE
     : ['Consommables', 'Hygiène et stérilisation', 'Pharmacie et urgence', 'Administratif']

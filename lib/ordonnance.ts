@@ -1,7 +1,8 @@
-import { isGastroDoctor } from '@/types'
+import { isGastroDoctor, isDermatoDoctor } from '@/types'
 import { isDentalDoctor } from '@/lib/dental'
 import { CATEGORIES_MODELE, rendreModele } from '@/lib/gastro'
 import { CATEGORIES_MODELE_DENTAIRE } from '@/lib/dentaire'
+import { CATEGORIES_MODELE_DERMATO } from '@/lib/dermato'
 import type { LigneOrdonnance } from '@/types'
 import { statutDe, type StatutOrdonnance, type VersionOrdonnance } from '@/lib/ordonnance-versions'
 
@@ -129,13 +130,16 @@ export interface ModeleOrdonnance {
 /** Les branches qui disposent de modèles. Ailleurs, on ne charge rien plutôt
  *  que d'afficher un panneau vide et une requête de plus à chaque ouverture. */
 export function aDesModeles(specialites: string[]): boolean {
-  return isGastroDoctor(specialites) || isDentalDoctor(specialites)
+  return isGastroDoctor(specialites) || isDentalDoctor(specialites) || isDermatoDoctor(specialites)
 }
 
 /** Les catégories proposées pour RANGER les modèles. Elles diffèrent par
  *  branche : « Éradication d'Helicobacter pylori » n'a rien à faire chez un
  *  dentiste, « Après une extraction » rien à faire chez un gastro-entérologue. */
 export function categoriesModeles(specialites: string[]): string[] {
+  // Le dermatologue d'abord : un praticien qui a aussi une autre spécialité
+  // garde l'interface dermatologique (choix d'Asmaa, 7 déc. 2026).
+  if (isDermatoDoctor(specialites)) return CATEGORIES_MODELE_DERMATO
   return isDentalDoctor(specialites) ? CATEGORIES_MODELE_DENTAIRE : CATEGORIES_MODELE
 }
 

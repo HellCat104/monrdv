@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { isGastroDoctor, specialitesDu } from '@/types'
+import { isGastroDoctor, isDermatoDoctor, specialitesDu } from '@/types'
 import { isDentalDoctor } from '@/lib/dental'
 import { usePathname, useRouter } from 'next/navigation'
 import { cn } from '@/lib/utils'
@@ -37,12 +37,12 @@ const navItems = [
   // Les modèles d'ordonnance ne sont plus un objet de gastro-entérologie :
   // la table est commune, et un dentiste qui rédige « après extraction »
   // trois fois par jour a le même besoin.
-  { href: '/modeles',       label: 'Mes modèles',       icon: ClipboardList, branches: ['gastro', 'dentaire'] },
+  { href: '/modeles',       label: 'Mes modèles',       icon: ClipboardList, branches: ['gastro', 'dentaire', 'dermato'] },
   // Le stock est un besoin de CABINET, pas de spécialité : des gants et des
   // compresses s'épuisent partout. Il n'est ouvert qu'à la dentisterie pour
   // l'instant parce que c'est là qu'il a été demandé et éprouvé — l'ouvrir à
   // une autre branche est un mot à ajouter ici, rien de plus.
-  { href: '/stock',         label: 'Stock',             icon: Package, branches: ['dentaire'] },
+  { href: '/stock',         label: 'Stock',             icon: Package, branches: ['dentaire', 'dermato'] },
   { href: '/equipe',        label: 'Mon équipe',        icon: Users2 },
   { href: '/settings',      label: 'Paramètres',        icon: Settings },
   { href: '/abonnement',    label: 'Abonnement',        icon: CreditCard },
@@ -76,7 +76,9 @@ export function Sidebar() {
           // concernée : je ne veux pas retrouver « Suivis » chez une
           // psychologue, dont la branche n'existe pas encore.
           const specs = specialitesDu(data ?? {})
-          setBranche(isGastroDoctor(specs) ? 'gastro' : isDentalDoctor(specs) ? 'dentaire' : null)
+          // Dermatologie en premier : un dermatologue qui exerce aussi une autre
+          // spécialité garde l'interface dermatologique (choix d'Asmaa, 7 déc. 2026).
+          setBranche(isDermatoDoctor(specs) ? 'dermato' : isGastroDoctor(specs) ? 'gastro' : isDentalDoctor(specs) ? 'dentaire' : null)
         })
     })
   }, [pathname]) // re-vérifie après un passage dans Paramètres / Mon équipe / Abonnement

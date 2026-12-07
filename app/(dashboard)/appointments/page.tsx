@@ -97,6 +97,18 @@ export default function AppointmentsPage() {
     loadDoctor()
   }, [])
 
+  // Raccourci « Nouveau rendez-vous » (accueil dermatologique) : ?nouveau=1
+  // ouvre la création. Le paramètre est retiré de l'adresse aussitôt, sinon
+  // une actualisation de la page rouvrirait la fenêtre.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('nouveau') !== '1') return
+    setAddOpen(true)
+    params.delete('nouveau')
+    const reste = params.toString()
+    window.history.replaceState(null, '', window.location.pathname + (reste ? '?' + reste : ''))
+  }, [])
+
   // Charge les rendez-vous selon la vue
   /** Déplacer un rendez-vous en le faisant glisser dans la grille.
    *

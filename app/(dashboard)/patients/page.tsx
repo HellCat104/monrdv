@@ -240,6 +240,14 @@ export default function PatientsPage() {
     const patientId = params.get('patient')
     if (certifId) router.push(`/certificat/nouveau/${certifId}`)
     else if (patientId) router.push(`/patients/${patientId}`)
+    // Raccourci « Nouveau patient » (accueil dermatologique) : ?nouveau=1
+    // ouvre la fiche de création, puis le paramètre est retiré de l'adresse.
+    else if (params.get('nouveau') === '1') {
+      setAddError(''); setAddOpen(true)
+      params.delete('nouveau')
+      const reste = params.toString()
+      window.history.replaceState(null, '', window.location.pathname + (reste ? '?' + reste : ''))
+    }
   }
 
   useEffect(() => {

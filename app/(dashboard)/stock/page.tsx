@@ -11,7 +11,7 @@
 import { notFound, redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { canAccess } from '@/lib/plan'
-import { specialitesDu } from '@/types'
+import { specialitesDu, isDermatoDoctor } from '@/types'
 import { isDentalDoctor } from '@/lib/dental'
 import { categoriesStock } from '@/lib/stock'
 import StockClient from './StockClient'
@@ -30,7 +30,8 @@ export default async function PageStock() {
   // menu n'empêche pas d'appeler l'adresse.
   if (!canAccess(doctor.plan, 'stock')) redirect('/appointments')
 
-  const dentaire = isDentalDoctor(specialitesDu(doctor))
+  const specialites = specialitesDu(doctor)
+  const dentaire = isDentalDoctor(specialites)
 
-  return <StockClient categories={categoriesStock(dentaire)} />
+  return <StockClient categories={categoriesStock(dentaire, isDermatoDoctor(specialites))} />
 }
