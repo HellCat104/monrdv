@@ -22,7 +22,7 @@ import { identifiantLesion, libelleZone, type LesionSuivie } from '@/lib/cartogr
 import {
   TYPES_ACTE, LIBELLES_CATEGORIE, COLONNES_ACTE_DERMATO, libelleType, categorieParDefaut,
   lireActeDermato, lireProduit, saisieVide, problemesActe, ligneActe, alertePeremption, phraseProduit,
-  coutProduits, statutPaiement, LIBELLES_PAIEMENT, nouveauMontantDu, lireMontant, messageErreurActe,
+  coutProduits, coutActe, statutPaiement, LIBELLES_PAIEMENT, nouveauMontantDu, lireMontant, messageErreurActe,
   type ActeDermato, type ProduitActe, type SaisieActeDermato, type TypeActe,
 } from '@/lib/actes-dermato'
 import { examenDepuisBiopsie } from '@/lib/examens-dermato'
@@ -46,7 +46,8 @@ export interface RendezVousCourt {
   invoice_no: string | null; quote_id: string | null
   motif: string | null; tarif: number | null
 }
-interface ArticleCourt { id: string; nom: string; unite: string; quantite: number; prix_achat: number | null; peremption: string | null }
+interface ArticleCourt { id: string; nom: string; unite: string; quantite: number; prix_achat: number | null; peremption: string | null; suivi_lots?: boolean }
+interface LotCourt { id: string; numero: string; peremption: string | null; quantite: number; prix_achat: number | null }
 
 /** Le motif tapé, sinon le libellé du choix (même règle que les lésions). */
 export function motifOuLibelle(m: { motif: string; type: TypeMotif }, choix: ChoixMotif[]): string {
@@ -203,8 +204,9 @@ export function FormulaireActe({
         <label className="block text-xs font-medium text-gray-600">Prix facturé (DH)
           <Input inputMode="decimal" value={s.prix} onChange={(e) => maj({ prix: e.target.value })} placeholder="0" />
         </label>
-        <label className="block text-xs font-medium text-gray-600">Coût de revient (DH, facultatif)
-          <Input inputMode="decimal" value={s.cout} onChange={(e) => maj({ cout: e.target.value })} />
+        <label className="block text-xs font-medium text-gray-600">Autres frais (DH, facultatif)
+          <Input inputMode="decimal" value={s.cout} onChange={(e) => maj({ cout: e.target.value })} placeholder="Machine, sous-traitance…" />
+          <span className="block text-[11px] font-normal text-gray-400 mt-0.5">S’ajoutent au coût des produits du stock pour calculer la marge.</span>
         </label>
       </div>
       <label className="block text-xs font-medium text-gray-600">Description
@@ -268,7 +270,7 @@ export default function ActesDermato({
         .order('date_consultation', { ascending: false }).limit(30),
       supabase.from('appointments').select(COLONNES_RDV).eq('patient_id', patientId).eq('doctor_id', doctorId)
         .order('date', { ascending: false }).limit(60),
-      supabase.from('stock_articles').select('id, nom, unite, quantite, prix_achat, peremption').eq('doctor_id', doctorId).eq('actif', true).order('nom'),
+      supabase.from('stock_articles').select('*').eq('doctor_id', doctorId).eq('actif', true).order('nom'),
       supabase.from('patient_documents').select('acte_id').eq('patient_id', patientId).not('acte_id', 'is', null).is('archive_le', null),
     ])
     if ((a.error && colonneAbsente(a.error.code)) || (p.error && tableAbsente(p.error.code))) {
@@ -282,7 +284,10 @@ export default function ActesDermato({
     setLesions((l.data ?? []) as LesionSuivie[])
     setConsultations((c.data ?? []) as ConsultationCourte[])
     setRendezVous((r.data ?? []).map((x) => lireRendezVous(x as Record<string, unknown>)))
-    setArticles((s.data ?? []).map((x) => ({ ...(x as ArticleCourt), quantite: Number((x as ArticleCourt).quantite), prix_achat: (x as ArticleCourt).prix_achat === null ? null : Number((x as ArticleCourt).prix_achat) })))
+    setArticles((s.data ?? []).map((x) => {
+      const a = x as ArticleCourt
+      return { id: a.id, nom: a.nom, unite: a.unite, quantite: Number(a.quantite), prix_achat: a.prix_achat === null ? null : Number(a.prix_achat), peremption: a.peremption, suivi_lots: !!a.suivi_lots }
+    }))
     const n: Record<string, number> = {}
     for (const x of (d.data ?? []) as { acte_id: string }[]) n[x.acte_id] = (n[x.acte_id] ?? 0) + 1
     setPhotosParActe(n)
@@ -462,12 +467,17 @@ export default function ActesDermato({
                   <p className="text-gray-700">
                     {r ? <>Rendez-vous du {libelleRdv(r)} · {LIBELLES_PAIEMENT[pa]}{r.amount_due !== null && <> · dû {montant(r.amount_due)}, payé {montant(r.amount_paid ?? 0)}</>}</> : 'Aucun rendez-vous rattaché : l’acte n’est pas à encaisser par la caisse.'}
                   </p>
-                  {(a.cout !== null || cp !== null) && (
-                    <p className="text-xs text-gray-500">
-                      {a.cout !== null && <>Coût de revient saisi : {montant(a.cout)} · marge {montant(a.prix - a.cout)}. </>}
-                      {cp !== null && <>Produits du stock au prix d’achat : {montant(cp)}.</>}
-                    </p>
-                  )}
+                  {(() => {
+                    const c = coutActe(a.prix, cp, a.cout)
+                    if (!c) return null
+                    return (
+                      <p className="text-xs text-gray-500">
+                        Coût : {[c.produits !== null ? `produits ${montant(c.produits)}` : null, c.autres !== null ? `autres frais ${montant(c.autres)}` : null].filter(Boolean).join(' + ')}
+                        {c.produits !== null && c.autres !== null && <> = {montant(c.total)}</>} · marge {montant(c.marge)}.
+                        {c.produits === null && <> Produits du stock sans prix d’achat connu : non comptés.</>}
+                      </p>
+                    )
+                  })()}
                   {a.statut !== 'annule' && r && pa === 'non_ajoute' && (
                     <Button type="button" size="sm" variant="outline" onClick={() => ajouterAuRdv(a)}>
                       Ajouter {montant(a.prix)} au montant du rendez-vous
@@ -543,21 +553,53 @@ function ProduitsActe({ acte, produits, articles, onAjoute, onRetirer }: {
   const [erreur, setErreur] = useState('')
   const [envoi, setEnvoi] = useState(false)
   const article = articles.find((x) => x.id === articleId) ?? null
-  const alerte = alertePeremption(peremption || null, acte.date_acte)
+  // Article suivi par lots (v118) : le lot vient du stock, pas d'une saisie.
+  const parLots = !!article?.suivi_lots
+  const [lots, setLots] = useState<LotCourt[]>([])
+  const [lotStock, setLotStock] = useState('')
+  // Stock insuffisant : la sortie attend une confirmation motivée.
+  const [insuffisant, setInsuffisant] = useState<string | null>(null)
+  const [exception, setException] = useState('')
+  const lotChoisi = lots.find((l) => l.id === lotStock) ?? null
+  const alerte = alertePeremption((parLots ? lotChoisi?.peremption ?? lots[0]?.peremption : peremption) || null, acte.date_acte)
   const qte = lireMontant(quantite)
   const apres = article && qte && !Number.isNaN(qte) ? article.quantite - qte : null
 
-  function reinitialiser() { setArticleId(''); setNom(''); setLot(''); setPeremption(''); setQuantite('1'); setUnite(''); setErreur('') }
+  useEffect(() => {
+    setLotStock(''); setLots([])
+    if (!articleId || !parLots) return
+    let annule = false
+    supabase.from('stock_lots').select('id, numero, peremption, quantite, prix_achat')
+      .eq('article_id', articleId).gt('quantite', 0)
+      .order('peremption', { ascending: true, nullsFirst: false }).order('recu_le', { ascending: true })
+      .then(({ data }) => {
+        if (annule) return
+        setLots(((data ?? []) as LotCourt[]).map((l) => ({ ...l, quantite: Number(l.quantite), prix_achat: l.prix_achat === null ? null : Number(l.prix_achat) })))
+      })
+    return () => { annule = true }
+  }, [articleId, parLots, supabase])
 
-  async function ajouter() {
+  function reinitialiser() {
+    setArticleId(''); setNom(''); setLot(''); setPeremption(''); setQuantite('1'); setUnite(''); setErreur('')
+    setLotStock(''); setInsuffisant(null); setException('')
+  }
+
+  async function ajouter(motifException?: string) {
     if (!articleId && !nom.trim()) { setErreur('Choisissez un article du stock ou nommez le produit.'); return }
     if (qte === null || Number.isNaN(qte) || qte <= 0) { setErreur('Quantité invalide.'); return }
     setEnvoi(true); setErreur('')
+    // Les paramètres de la v118 ne partent que s'ils servent : sans la
+    // migration, l'ajout d'un produit reste celui de la v116.
     const { data, error } = await supabase.rpc('acte_ajouter_produit', {
-      p_acte: acte.id, p_article: articleId || null, p_nom: nom.trim() || null, p_lot: lot.trim() || null,
-      p_peremption: peremption || null, p_quantite: qte, p_unite: unite.trim() || null,
+      p_acte: acte.id, p_article: articleId || null, p_nom: nom.trim() || null,
+      p_lot: parLots ? null : lot.trim() || null,
+      p_peremption: parLots ? null : peremption || null, p_quantite: qte, p_unite: unite.trim() || null,
+      ...(parLots && lotStock ? { p_stock_lot: lotStock } : {}),
+      ...(motifException ? { p_exception: motifException } : {}),
     })
     setEnvoi(false)
+    if (error?.code === 'MRSTK') { setInsuffisant(error.message); return }
+    if (error?.code === 'MRLOT') { setErreur(error.message); return }
     if (error || !data) { setErreur('Le produit n’a pas pu être ajouté.'); return }
     onAjoute(lireProduit(data as Record<string, unknown>))
     reinitialiser(); setOuvert(false)
@@ -608,12 +650,30 @@ function ProduitsActe({ acte, produits, articles, onAjoute, onRetirer }: {
                 <Input value={nom} onChange={(e) => setNom(e.target.value)} maxLength={120} />
               </label>
             )}
-            <label className="block text-xs font-medium text-gray-600">N° de lot
-              <Input value={lot} onChange={(e) => setLot(e.target.value)} maxLength={60} />
-            </label>
-            <label className="block text-xs font-medium text-gray-600">Péremption
-              <Input type="date" value={peremption} onChange={(e) => setPeremption(e.target.value)} />
-            </label>
+            {parLots ? (
+              <label className="block text-xs font-medium text-gray-600 sm:col-span-2">Lot du stock
+                <select className={champ} value={lotStock} onChange={(e) => setLotStock(e.target.value)}>
+                  <option value="">
+                    {lots.length > 0
+                      ? `Automatique — le plus proche de la péremption (lot ${lots[0].numero}${lots[0].peremption ? `, pér. ${formatDateShort(lots[0].peremption)}` : ''})`
+                      : 'Aucun lot en stock'}
+                  </option>
+                  {lots.map((l) => (
+                    <option key={l.id} value={l.id}>Lot {l.numero}{l.peremption ? ` — pér. ${formatDateShort(l.peremption)}` : ''} — reste {String(l.quantite).replace('.', ',')}</option>
+                  ))}
+                </select>
+                <span className="block text-[11px] font-normal text-gray-400 mt-0.5">Le n° de lot, la péremption et le prix d’achat sont repris du stock.</span>
+              </label>
+            ) : (
+              <>
+                <label className="block text-xs font-medium text-gray-600">N° de lot
+                  <Input value={lot} onChange={(e) => setLot(e.target.value)} maxLength={60} />
+                </label>
+                <label className="block text-xs font-medium text-gray-600">Péremption
+                  <Input type="date" value={peremption} onChange={(e) => setPeremption(e.target.value)} />
+                </label>
+              </>
+            )}
             <label className="block text-xs font-medium text-gray-600">Quantité
               <Input inputMode="decimal" value={quantite} onChange={(e) => setQuantite(e.target.value)} />
             </label>
@@ -623,12 +683,28 @@ function ProduitsActe({ acte, produits, articles, onAjoute, onRetirer }: {
           </div>
           {alerte === 'perime' && <p className="text-xs text-red-600">Attention : ce lot est périmé à la date de l’acte. Il sera tracé tel quel.</p>}
           {alerte === 'proche' && <p className="text-xs text-amber-700">Ce lot périme dans moins de 30 jours.</p>}
-          {article && <p className="text-xs text-gray-500">La quantité sort du stock : {String(article.quantite).replace('.', ',')} → {apres !== null ? String(apres).replace('.', ',') : '…'} {article.unite}{apres !== null && apres < 0 ? ' (stock négatif : le compte sera à corriger)' : ''}.</p>}
+          {article && <p className="text-xs text-gray-500">La quantité sort du stock : {String(article.quantite).replace('.', ',')} → {apres !== null ? String(apres).replace('.', ',') : '…'} {article.unite}{apres !== null && apres < 0 ? ' (stock insuffisant : il faudra confirmer avec un motif)' : ''}.</p>}
           {erreur && <p className="text-xs text-red-600">{erreur}</p>}
-          <div className="flex justify-end gap-2">
-            <Button type="button" size="sm" variant="outline" onClick={() => { reinitialiser(); setOuvert(false) }} disabled={envoi}>Annuler</Button>
-            <Button type="button" size="sm" onClick={ajouter} disabled={envoi}>{envoi ? '…' : 'Ajouter le produit'}</Button>
-          </div>
+          {insuffisant ? (
+            <div className="rounded-lg border border-red-200 bg-red-50 p-2.5 space-y-2">
+              <p className="text-xs text-red-800">
+                <span className="font-semibold">{insuffisant}</span> Si le produit a bien été utilisé, confirmez avec un motif :
+                la sortie sera enregistrée et marquée « exception » dans l’historique du stock, avec votre nom.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Input value={exception} onChange={(e) => setException(e.target.value)} maxLength={300} className="flex-1 min-w-[12rem] bg-white"
+                  placeholder="Motif (livraison non saisie, comptage à refaire…)" />
+                <Button type="button" size="sm" variant="outline" onClick={() => { setInsuffisant(null); setException('') }} disabled={envoi}>Annuler</Button>
+                <Button type="button" size="sm" className="bg-red-600 hover:bg-red-700" disabled={envoi || exception.trim().length < 3}
+                  onClick={() => ajouter(exception.trim())}>{envoi ? '…' : 'Confirmer la sortie'}</Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex justify-end gap-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => { reinitialiser(); setOuvert(false) }} disabled={envoi}>Annuler</Button>
+              <Button type="button" size="sm" onClick={() => ajouter()} disabled={envoi}>{envoi ? '…' : 'Ajouter le produit'}</Button>
+            </div>
+          )}
         </div>
       )}
     </div>

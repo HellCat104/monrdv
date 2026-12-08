@@ -131,6 +131,10 @@ export async function POST(req: NextRequest) {
   const faits: { article_id: string; quantite: number }[] = []
   const echecs: string[] = []
   const avertissements: string[] = []
+  // Refus NOMMÉS (v118, dermatologie) : la sortie ferait passer le stock sous
+  // zéro. On ne la force pas d'ici — la confirmation motivée se fait depuis
+  // l'écran Stock — et on dit pourquoi, article par article.
+  const raisons: string[] = []
 
   for (const [id, qte] of lignes) {
     const { data, error } = await supabase.rpc('stock_mouvement', {
@@ -138,8 +142,12 @@ export async function POST(req: NextRequest) {
     })
     if (error) {
       if (tableStockAbsente(error)) return NextResponse.json({ error: STOCK_NON_ACTIVE }, { status: 503 })
-      console.error('[Stock] sortie de consultation refusée :', error.message)
       echecs.push(id)
+      if (error.code === 'MRSTK') {
+        raisons.push(`« ${noms.get(id)} » : ${error.message} Faites cette sortie depuis l’écran Stock, où vous pourrez la confirmer avec un motif.`)
+      } else {
+        console.error('[Stock] sortie de consultation refusée :', error.message)
+      }
       continue
     }
     const article = Array.isArray(data) ? data[0] : data
@@ -176,5 +184,5 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  return NextResponse.json({ faits, echecs, avertissements, memoire })
+  return NextResponse.json({ faits, echecs, avertissements, raisons, memoire })
 }

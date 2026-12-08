@@ -58,6 +58,8 @@ const MODULES = [
   'lib/surveillance.ts',
   'lib/actes-dermato.ts',
   'lib/examens-dermato.ts',
+  'lib/finances-dermato.ts',
+  'lib/seances-agenda.ts',
 ]
 
 rmSync(atelier, { recursive: true, force: true })

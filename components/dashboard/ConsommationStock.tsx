@@ -165,10 +165,13 @@ export default function ConsommationStock({
         // Ce qui est fait est fait : on ne garde à l'écran que ce qui a
         // échoué, pour qu'un second clic ne déduise pas deux fois le reste.
         setLignes((prev) => prev.filter((l) => echecs.includes(l.article_id)))
+        // Les refus nommés (stock insuffisant, dermatologie) disent pourquoi.
+        const raisons: string[] = data.raisons ?? []
         setErreur(
-          echecs.length === 1
+          (echecs.length === 1
             ? 'Un article n’a pas pu être déduit. Les autres le sont : réessayez pour celui qui reste, ou terminez sans lui.'
-            : `${echecs.length} articles n’ont pas pu être déduits. Les autres le sont : réessayez pour ceux qui restent, ou terminez sans eux.`,
+            : `${echecs.length} articles n’ont pas pu être déduits. Les autres le sont : réessayez pour ceux qui restent, ou terminez sans eux.`)
+          + (raisons.length ? ` ${raisons.join(' ')}` : ''),
         )
         return
       }

@@ -7,6 +7,7 @@ import RappelsDus from '@/components/dashboard/RappelsDus'
 import ConversationsAReprendre from '@/components/dashboard/ConversationsAReprendre'
 import MaJournee, { type RdvDuJour } from '@/components/dashboard/MaJournee'
 import AccueilDermato from '@/components/dashboard/AccueilDermato'
+import ASuivreDermato from '@/components/dashboard/ASuivreDermato'
 import { AppointmentList } from '@/components/dashboard/AppointmentList'
 import { withConsultationSummary } from '@/lib/consultation-summary'
 import { canAccess } from '@/lib/plan'
@@ -214,6 +215,9 @@ export default async function DashboardPage() {
       {acces && estDermato && (
         <AccueilDermato rendezVous={todayAppointments ?? []} stock={accesStock} />
       )}
+      {/* … puis ce qui attend une action : séances sans rendez-vous, résultats
+          à lire, examens en retard (phase 9). Rien quand tout est à jour. */}
+      {acces && estDermato && <ASuivreDermato />}
 
       <ConversationsAReprendre />
       <RappelsDus />

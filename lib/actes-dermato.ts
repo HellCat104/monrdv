@@ -168,6 +168,9 @@ export type ProduitActe = {
   retire_le: string | null
   motif_retrait: string | null
   created_at: string
+  /** v118 : lot du stock utilisé, et prix d'achat unitaire figé au jour de l'acte. */
+  stock_lot_id?: string | null
+  cout_unitaire?: number | null
 }
 
 export function lireProduit(r: Record<string, unknown>): ProduitActe {
@@ -180,6 +183,8 @@ export function lireProduit(r: Record<string, unknown>): ProduitActe {
     sortie_stock: !!r.sortie_stock,
     retire_le: (r.retire_le as string | null) ?? null, motif_retrait: (r.motif_retrait as string | null) ?? null,
     created_at: String(r.created_at ?? ''),
+    stock_lot_id: (r.stock_lot_id as string | null | undefined) ?? null,
+    cout_unitaire: r.cout_unitaire === null || r.cout_unitaire === undefined || r.cout_unitaire === '' ? null : Number(r.cout_unitaire),
   }
 }
 
@@ -201,19 +206,32 @@ export function phraseProduit(p: Pick<ProduitActe, 'nom' | 'quantite' | 'unite' 
   return [p.nom, q, p.lot ? `lot ${p.lot}` : '', per].filter(Boolean).join(' — ')
 }
 
-/** Coût des produits tirés du stock, au prix d'achat de l'article (si connu).
- *  Les produits retirés ne comptent pas. */
+/** Coût des produits tirés du stock : au prix d'achat FIGÉ le jour de l'acte
+ *  (v118 : celui du lot, sinon de l'article), à défaut — lignes d'avant la
+ *  v118 — au prix d'achat actuel de l'article. Les produits retirés ne
+ *  comptent pas ; un produit sans prix connu non plus. */
 export function coutProduits(produits: ProduitActe[], prixAchat: Record<string, number | null>): number | null {
   let total = 0
   let connu = false
   for (const p of produits) {
     if (p.retire_le || !p.article_id) continue
-    const u = prixAchat[p.article_id]
+    const u = p.cout_unitaire ?? prixAchat[p.article_id]
     if (u === null || u === undefined) continue
     total += u * p.quantite
     connu = true
   }
   return connu ? Math.round(total * 100) / 100 : null
+}
+
+/** Le coût d'un acte (arbitrage du 8 déc. 2026) : produits du stock + autres
+ *  frais saisis (machine, sous-traitance…). `null` si ni l'un ni l'autre
+ *  n'est connu : un coût inconnu n'est pas un coût nul, et la marge n'est
+ *  alors pas calculée. */
+export function coutActe(prix: number, coutDesProduits: number | null, autresFrais: number | null):
+  { produits: number | null; autres: number | null; total: number; marge: number } | null {
+  if (coutDesProduits === null && autresFrais === null) return null
+  const total = Math.round(((coutDesProduits ?? 0) + (autresFrais ?? 0)) * 100) / 100
+  return { produits: coutDesProduits, autres: autresFrais, total, marge: Math.round((prix - total) * 100) / 100 }
 }
 
 // ── Paiement : par l'encaissement du rendez-vous ────────────────────────────
@@ -309,6 +327,8 @@ export type Seance = {
   realisee_le: string | null
   observation: string | null
   motif_annulation: string | null
+  /** v119 : rendez-vous pris pour la séance (NULL sans la migration). */
+  appointment_id: string | null
   updated_at: string
 }
 
@@ -335,6 +355,7 @@ export function lireSeance(r: Record<string, unknown>): Seance {
     statut: (['prevue', 'realisee', 'annulee'].includes(String(r.statut)) ? r.statut : 'prevue') as StatutSeance,
     acte_id: (r.acte_id as string | null) ?? null, realisee_le: (r.realisee_le as string | null) ?? null,
     observation: (r.observation as string | null) ?? null, motif_annulation: (r.motif_annulation as string | null) ?? null,
+    appointment_id: (r.appointment_id as string | null) ?? null,
     updated_at: String(r.updated_at ?? ''),
   }
 }

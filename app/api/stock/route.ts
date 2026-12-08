@@ -5,7 +5,8 @@
 // /api/stock/[id]/mouvement. Deux chemins vers le même nombre, c'est deux
 // comptes qui divergent.
 import { NextRequest, NextResponse } from 'next/server'
-import { requireStockDoctor, tableStockAbsente, STOCK_NON_ACTIVE } from '@/lib/stock-server'
+import { requireStockDoctor, tableStockAbsente, STOCK_NON_ACTIVE, LOTS_NON_ACTIFS, refusMouvement } from '@/lib/stock-server'
+import { colonneAbsente } from '@/lib/migrations'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,12 +19,23 @@ export async function GET(req: NextRequest) {
   if ('error' in auth) return auth.error
   const { supabase, doctor } = auth.ctx
 
-  let q = supabase.from('stock_articles').select(CHAMPS).eq('doctor_id', doctor.id)
-  if (req.nextUrl.searchParams.get('archives') !== '1') q = q.eq('actif', true)
+  const lire = (champs: string) => {
+    let q = supabase.from('stock_articles').select(champs).eq('doctor_id', doctor.id)
+    if (req.nextUrl.searchParams.get('archives') !== '1') q = q.eq('actif', true)
+    return q
+      .order('categorie', { ascending: true, nullsFirst: false })
+      .order('nom', { ascending: true })
+  }
 
-  const { data, error } = await q
-    .order('categorie', { ascending: true, nullsFirst: false })
-    .order('nom', { ascending: true })
+  // Le suivi par lots (v118) d'abord ; sans la migration, la liste d'avant.
+  // Le test de la colonne passe AVANT celui de la table : tableStockAbsente()
+  // prendrait une colonne absente pour un stock entier en attente.
+  let lots = true
+  let { data, error } = await lire(`${CHAMPS}, suivi_lots`)
+  if (error && colonneAbsente(error.code)) {
+    lots = false
+    ;({ data, error } = await lire(CHAMPS))
+  }
 
   if (error) {
     // Tant que la v88 n'est pas passée, l'écran s'annonce en attente au lieu
@@ -34,7 +46,7 @@ export async function GET(req: NextRequest) {
     console.error('[Stock] lecture impossible :', error.message)
     return NextResponse.json({ error: 'Lecture impossible' }, { status: 500 })
   }
-  return NextResponse.json({ articles: data ?? [] })
+  return NextResponse.json({ articles: data ?? [], lots })
 }
 
 // POST /api/stock — nouvel article. La quantité de départ est acceptée ici
@@ -65,16 +77,27 @@ export async function POST(req: NextRequest) {
       { error: 'La quantité de départ ne peut pas être négative.' }, { status: 400 })
   }
 
+  // Suivi par lots (v118) : la quantité de départ est une RÉCEPTION de lot,
+  // avec son numéro. Sans numéro, on refuse plutôt que de créer un stock
+  // « hors lot » dès la naissance de l'article.
+  const suiviLots = body.suivi_lots === true
+  const lot = body.lot ?? {}
+  const numeroLot = String(lot.numero ?? '').trim()
+  if (suiviLots && depart > 0 && !numeroLot) {
+    return NextResponse.json({ error: 'Indiquez le numéro de lot de cette quantité.' }, { status: 400 })
+  }
+
   const { data, error } = await supabase
     .from('stock_articles')
     .insert({
       doctor_id: doctor.id,
+      ...(suiviLots ? { suivi_lots: true } : {}),
       nom,
       categorie:   body.categorie   ? String(body.categorie).slice(0, 80) : null,
       reference:   body.reference   ? String(body.reference).slice(0, 80) : null,
       fournisseur: body.fournisseur ? String(body.fournisseur).slice(0, 120) : null,
       unite:       body.unite ? String(body.unite).slice(0, 30) : 'unité',
-      quantite:    depart,
+      quantite:    suiviLots ? 0 : depart,
       seuil_alerte: nombre(body.seuil_alerte),
       peremption:  /^\d{4}-\d{2}-\d{2}$/.test(String(body.peremption ?? '')) ? String(body.peremption) : null,
       prix_achat:  nombre(body.prix_achat),
@@ -88,6 +111,9 @@ export async function POST(req: NextRequest) {
     // un refus légitime ne doit jamais être présenté comme une base en retard.
     // 23505 : l'index unique sur (cabinet, nom). Deux « Gants M » dans un
     // cabinet, ce sont deux comptes qui se contredisent.
+    if (suiviLots && colonneAbsente(error?.code)) {
+      return NextResponse.json({ error: LOTS_NON_ACTIFS }, { status: 503 })
+    }
     if (error?.code === '23505') {
       return NextResponse.json({ error: `« ${nom} » existe déjà dans votre stock.` }, { status: 409 })
     }
@@ -101,6 +127,27 @@ export async function POST(req: NextRequest) {
   // La quantité de départ entre dans le journal, pour que la première ligne
   // ne soit pas un chiffre sans origine. Un échec ici n'annule pas l'article :
   // il vaut mieux un article sans première ligne qu'une création perdue.
+  if (suiviLots && depart > 0) {
+    const peremptionLot = /^\d{4}-\d{2}-\d{2}$/.test(String(lot.peremption ?? '')) ? String(lot.peremption) : null
+    const prixLot = lot.prix === undefined || lot.prix === null || lot.prix === '' ? null : Number(lot.prix)
+    const { data: apres, error: eLot } = await supabase.rpc('stock_entree_lot', {
+      p_article: data.id, p_numero: numeroLot.slice(0, 60), p_peremption: peremptionLot, p_qte: depart,
+      p_prix: prixLot !== null && Number.isFinite(prixLot) && prixLot >= 0 ? prixLot : null,
+      p_fournisseur: lot.fournisseur ? String(lot.fournisseur).slice(0, 120) : null,
+      p_motif: 'Quantité à la création',
+    })
+    if (eLot) {
+      console.error('[Stock] premier lot non écrit :', eLot.message)
+      const refus = refusMouvement(eLot)
+      const raison = refus ? ((await refus.json()) as { error?: string }).error : null
+      return NextResponse.json({
+        article: data,
+        avertissement: `L’article est créé, mais le lot n’a pas été enregistré${raison ? ` (${raison})` : ''} : ajoutez-le par « Mouvement ».`,
+      })
+    }
+    return NextResponse.json({ article: Array.isArray(apres) ? apres[0] : apres ?? data })
+  }
+
   if (depart !== 0) {
     const { error: eMvt } = await supabase.rpc('stock_mouvement', {
       p_article: data.id, p_sens: 'inventaire', p_qte: depart,

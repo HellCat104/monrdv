@@ -24,6 +24,8 @@ export interface ArticleStock {
   notes?: string | null
   actif?: boolean
   updated_at?: string | null
+  /** v118 : chaque entrée porte un n° de lot (dermatologie). */
+  suivi_lots?: boolean
 }
 
 export type SensMouvement = 'entree' | 'sortie' | 'inventaire'
@@ -36,6 +38,14 @@ export interface MouvementStock {
   quantite_apres: number
   motif?: string | null
   created_at: string
+  /** v118 */
+  lot_id?: string | null
+  lot_numero?: string | null
+  cout_unitaire?: number | null
+  exception_motif?: string | null
+  saisi_par?: string | null
+  article_nom?: string | null
+  article_unite?: string | null
 }
 
 export const SENS_LABEL: Record<SensMouvement, string> = {
@@ -197,4 +207,94 @@ export function jourMaroc(d: Date): string {
   const mm = String(d.getMonth() + 1).padStart(2, '0')
   const dd = String(d.getDate()).padStart(2, '0')
   return `${d.getFullYear()}-${mm}-${dd}`
+}
+
+// ── LES LOTS (v118, dermatologie) ───────────────────────────────────────────
+//
+// La quantité de l'article reste LA vérité ; les lots en sont le détail. Ce
+// que les lots ne couvrent pas (le stock d'avant l'activation du suivi) se
+// lit « hors lot » — calculé ici, jamais enregistré.
+
+export interface LotStock {
+  id: string
+  article_id: string
+  numero: string
+  peremption?: string | null
+  prix_achat?: number | null
+  fournisseur?: string | null
+  quantite: number
+  recu_le?: string | null
+  /** Nombre de lignes d'actes (non retirées) qui ont utilisé ce lot. */
+  utilisations?: number
+}
+
+/** Les codes renvoyés par la base (v118). */
+export const CODE_STOCK_INSUFFISANT = 'MRSTK'
+export const CODE_LOT_INSUFFISANT = 'MRLOT'
+
+const arrondi = (n: number) => Math.round(n * 100) / 100
+
+/** Ce que les lots ne couvrent pas. Positif : du stock sans n° de lot ;
+ *  négatif : le compte de l'article est en dessous de ses lots (sortie
+ *  confirmée sous zéro). */
+export function horsLot(article: Pick<ArticleStock, 'quantite'>, lots: Pick<LotStock, 'quantite'>[]): number {
+  const dansLesLots = lots.reduce((s, l) => s + Number(l.quantite ?? 0), 0)
+  return arrondi(Number(article.quantite ?? 0) - dansLesLots)
+}
+
+/** Les lots dans l'ordre où ils sortent : ceux qui restent, du plus proche de
+ *  la péremption au plus lointain (sans date en dernier), puis les lots vides,
+ *  du plus récent au plus ancien. Même ordre que la base. */
+export function lotsTries<T extends Pick<LotStock, 'quantite' | 'peremption' | 'recu_le'>>(lots: T[]): T[] {
+  const cle = (p?: string | null) => (p && /^\d{4}-\d{2}-\d{2}/.test(p) ? p.slice(0, 10) : '9999-99-99')
+  const pleins = lots.filter((l) => Number(l.quantite) > 0)
+    .sort((a, b) => cle(a.peremption).localeCompare(cle(b.peremption)) || (a.recu_le ?? '').localeCompare(b.recu_le ?? ''))
+  const vides = lots.filter((l) => !(Number(l.quantite) > 0))
+    .sort((a, b) => (b.recu_le ?? '').localeCompare(a.recu_le ?? ''))
+  return [...pleins, ...vides]
+}
+
+/** Le lot qu'une sortie sans lot désigné entamera en premier. */
+export function prochainLot<T extends Pick<LotStock, 'quantite' | 'peremption' | 'recu_le'>>(lots: T[]): T | null {
+  const t = lotsTries(lots)
+  return t.length > 0 && Number(t[0].quantite) > 0 ? t[0] : null
+}
+
+export interface SaisieLot {
+  numero: string
+  peremption: string
+  quantite: string
+  prix: string
+  fournisseur: string
+}
+
+/** Une réception de lot, vérifiée avant l'envoi. Renvoie les problèmes, ou
+ *  les valeurs prêtes à envoyer. */
+export function lireSaisieLot(s: SaisieLot):
+  { ok: false; problemes: string[] } |
+  { ok: true; lot: { numero: string; peremption: string | null; quantite: number; prix: number | null; fournisseur: string | null } } {
+  const problemes: string[] = []
+  const numero = s.numero.trim()
+  if (!numero) problemes.push('Indiquez le numéro de lot.')
+  if (numero.length > 60) problemes.push('Numéro de lot trop long (60 caractères).')
+  const per = s.peremption.trim()
+  if (per && !/^\d{4}-\d{2}-\d{2}$/.test(per)) problemes.push('Date de péremption illisible.')
+  const q = Number(s.quantite.replace(',', '.'))
+  if (!s.quantite.trim() || !Number.isFinite(q) || q <= 0) problemes.push('La quantité doit être supérieure à zéro.')
+  let prix: number | null = null
+  if (s.prix.trim()) {
+    prix = Number(s.prix.replace(',', '.'))
+    if (!Number.isFinite(prix) || prix < 0) { problemes.push('Prix d’achat illisible.'); prix = null }
+  }
+  if (problemes.length) return { ok: false, problemes }
+  return {
+    ok: true,
+    lot: { numero, peremption: per || null, quantite: arrondi(q), prix, fournisseur: s.fournisseur.trim().slice(0, 120) || null },
+  }
+}
+
+/** Le motif d'une sortie confirmée sous zéro : trois caractères au moins,
+ *  comme les autres motifs de MonRDV. */
+export function motifExceptionValide(m: string): boolean {
+  return m.trim().length >= 3
 }

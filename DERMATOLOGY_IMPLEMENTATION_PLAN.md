@@ -13,8 +13,8 @@ Fichier de suivi du chantier « module Dermatologie complet ». Mis à jour à l
 | 5 | Pathologies, scores validés, prescription | Validée et mise en ligne le 8 déc. 2026 (v115 donnée) |
 | 6 | Actes, protocoles et séances | Validée et mise en ligne le 8 déc. 2026 (v116 passée) |
 | 7 | Biopsies et examens | Validée et mise en ligne le 8 déc. 2026 (v117 passée) |
-| 8 | Stocks et finances | — |
-| 9 | Secrétariat et automatisations | — |
+| 8 | Stocks et finances | Validée et mise en ligne le 8 déc. 2026 (v118 passée) |
+| 9 | Secrétariat et automatisations | Validée et mise en ligne le 8 déc. 2026 (v119 passée) |
 | 10 | Tests globaux, journée simulée | — |
 
 ---
@@ -358,9 +358,65 @@ Données du patient : export (droit d’accès) complété des biopsies et exame
 - v117 rejouée sur base jetable : 41 vérifications (lignes gastro intactes et comportement gastro inchangé, règles dermatologiques, isolement entre cabinets, fusion de fiches, suppression d’un patient en cascade).
 - Types et compilation complète : réussis.
 - Navigateur (aperçu fictif, supprimé) : alertes (retard de 7 j, reçu non lu, suivi non fait), lecture validée avec suivi et rappel, création d’un examen (prothésiste exclu, retour proposé à 10 j), tableau de bord en cinq colonnes ; téléphone 375 px sans défilement horizontal.
-- Non vérifié : parcours connecté réel (à faire sur le compte de test après la v117).
+- Parcours réel sur le compte de test (8 déc. 2026, après mise en ligne, fiche d’essai « Parcours Testatou ») : biopsie → examen d’anatomopathologie créé ; laboratoire ajouté sur place (type anatomopathologie, 10 j) ; envoi → retour attendu calculé ; annulation avec motif puis rétablissement ; résultat reçu avec PDF fictif importé et ouvert par lien temporaire ; pastille « 1 » sur l’onglet ; carte dans « Résultats reçus » et lien direct vers l’onglet ; lecture refusée vide puis validée avec suivi (date de lecture posée par la base) ; « Suivi fait » ; journal détaillé ; raccourci de l’accueil. Rappel non testé en réel (aucun message envoyé ; vérifié sur l’aperçu).
 
 ---
+
+## Phase 8 — Stocks et finances (8 déc. 2026)
+
+Arbitrages d’Asmaa (8 déc. 2026) : **sortie sous zéro chez le dermatologue = exception tracée** (refusée sans confirmation ; confirmée avec un motif, elle passe et l’historique garde le motif et l’auteur ; les autres spécialités ne changent pas) ; **suivi par lots au choix, article par article** ; **coût d’un acte = produits du stock + autres frais** (le champ « Coût de revient » de la phase 6 devient « Autres frais »).
+
+Réutilisé, rien de reconstruit : l’écran Stock (articles, entrées, sorties, inventaire, seuils, fournisseurs, prix, journal), la sortie de stock des produits d’un acte (phase 6), l’encaissement du rendez-vous (paiement complet, partiel, différé ; espèces, carte, chèque, virement), l’onglet Comptabilité des Statistiques (recettes, dépenses, impayés, avoirs, exports).
+
+| Demandé | Livré | Où |
+|---|---|---|
+| K. Lots, péremption | Case « Suivi par lots » sur la fiche d’un article (dermatologue). Chaque entrée porte n° de lot, péremption, prix, fournisseur ; un même n° complète le lot (refusé si la péremption diffère). La péremption de l’article devient celle du lot le plus proche encore en stock. Bouton « Lots » : lots en stock, épuisés, part « hors lot » (stock d’avant l’activation), et pour chaque lot les actes qui l’ont utilisé, avec le patient (rappel de lot). | `StockClient`, `components/stock/StockLots.tsx`, `stock_lots` |
+| K. Mouvements | Sortie sans lot désigné : le lot qui périme le plus tôt d’abord, puis le suivant, puis le « hors lot ». Lot désigné : refusé s’il ne contient pas assez. Inventaire d’un lot : l’écart se reporte sur l’article. Onglet « Historique » : 200 derniers mouvements du cabinet, filtre « sorties confirmées sous zéro ». Journal d’un article : lot, exception, auteur. | `stock_mouvement()` |
+| K. Sous zéro | Dermatologue : « Stock insuffisant : il reste…, la sortie de… le ferait passer à… » puis confirmation avec motif (3 caractères au moins). Sur l’écran Stock, dans les produits d’un acte. À la clôture d’une consultation : la sortie n’est pas faite et le message renvoie à l’écran Stock. Secrétariat : refus, « prévenez le médecin ». Autres spécialités : inchangé. | idem, routes `/api/stock`, `/api/cabinet/stock` |
+| K. Traçabilité par acte | Produit d’un article suivi par lots : lot choisi automatiquement (ou désigné), n° et péremption repris du stock, une ligne par lot entamé. Coût unitaire **figé** au prix du lot : une hausse de prix ultérieure ne change pas le coût des actes passés. Retrait d’un produit : retour dans son lot. | `acte_ajouter_produit` / `acte_retirer_produit` |
+| M. Coûts, rentabilité | Fiche d’un acte : « Coût : produits X + autres frais Y = Z · marge W ». Statistiques → **Rentabilité** (dermatologue) : Facturé, Encaissé, Reste à encaisser, Coût des consommables ; rentabilité par type d’acte (nombre, prix, produits, autres frais, marge, %) ; par activité (médical / esthétique) ; six derniers mois (facturé, encaissé, consommables). | `RentabiliteDermato`, `/api/dermato/rentabilite`, `lib/finances-dermato.ts` |
+
+Facturé et encaissé ne sont jamais confondus : facturé = montants dus des rendez-vous à la date du rendez-vous (+ versements sur devis, − avoirs) ; encaissé = argent reçu à la date du paiement (mêmes chiffres que les recettes de Comptabilité). Coût des consommables = sorties du stock au prix d’achat (actes + autres sorties, sans double compte), distinct des achats (dépenses). Un prix inconnu n’est jamais compté zéro : il est signalé.
+
+### Migration v118 (additive)
+
+`stock_articles.suivi_lots` (faux par défaut) ; table `stock_lots` (lecture, création, modification ; pas de suppression ; rien pour anon) ; 5 colonnes sur `stock_mouvements` (lot, coût unitaire, motif d’exception, auteur, ligne d’acte) ; 2 sur `acte_produits` (lot du stock, coût unitaire) ; `stock_mouvement()` et `acte_ajouter_produit()` gagnent des paramètres facultatifs (ancienne version remplacée dans la même transaction ; les appels existants restent valides) ; `stock_entree_lot()` ; `acte_retirer_produit()` remet dans le lot. Aucune donnée réécrite. Vérification attendue : **8 / 1 / 1 / 1 / INSERT,SELECT,UPDATE / 0**. Retour arrière en fin de fichier. Sans elle : l’écran Stock et les actes fonctionnent comme avant (pas de lots, pas d’historique ; la case n’apparaît pas) ; la rentabilité se calcule au prix actuel des articles, et le dit.
+
+### Tests
+
+- 277 tests unitaires (16 nouveaux : hors lot, ordre de sortie, réception de lot, motif d’exception, coût figé, coût d’un acte, jour marocain, facturé / encaissé / reste, sorties déjà comptées, coût des consommables, rentabilité par type et activité, six mois, migration additive, journal, branchements réservés aux dermatologues).
+- v118 rejouée sur base jetable par-dessus v88, v101, v116 : 62 vérifications (dentiste inchangé, sous zéro refusé puis tracé, secrétariat refusé, lots et ordre de sortie, coût figé, actes par lots, retrait dans le lot, cloisonnement entre cabinets, effacements).
+- Types et compilation complète : réussis.
+- Navigateur (aperçu fictif, supprimé) : « − » sur un article épuisé → confirmation motivée → sortie tracée ; lots et « utilisé pour 1 acte » avec le patient ; réception d’un lot (n°, péremption, prix) ; choix du lot à la sortie (lot épuisé exclu) ; historique avec exception ; onglet Rentabilité ; coût d’un acte ; produit suivi par lots (lot automatique, confirmation motivée) ; téléphone 375 px sans défilement horizontal.
+- Non vérifié : parcours sur le compte de test (après la v118 et la mise en ligne).
+
+---
+
+## Phase 9 — Secrétariat et automatisations (8 déc. 2026)
+
+Réutilisation : agenda, salle d’attente, sans-rendez-vous, urgences, statuts, confirmation, annulation, report, permissions de la secrétaire et mode confidentiel restent ceux du tronc commun (aucune modification). Ce qui manquait à un cabinet de dermatologie : **les séances des protocoles n’existaient pas dans l’agenda**, et la secrétaire ne voyait pas les patients à rappeler.
+
+| Besoin | Réalisation | Où |
+|---|---|---|
+| Séances dans l’agenda | Une séance de protocole se relie à SON rendez-vous. « Prendre RDV » (dossier › Protocoles) ou « Programmer » (salle d’attente) : une heure, un motif facultatif (sa durée), une date par séance (la date prévue, modifiable) ; plusieurs séances d’un coup. Chaque séance est tentée seule : créneau pris, congé ou jour non travaillé → la séance est signalée, les autres sont prises. Confirmation au patient par e-mail (un seul message, sans motif), puis rappel de la veille habituel. | `ProgrammerSeances`, route `/api/cabinet/seances`, `programmer_seance` (v119) |
+| Automatisations | Rendez-vous déplacé → la séance suit ; rendez-vous annulé ou patient marqué absent → la séance redevient « à programmer » ; protocole créé → le formulaire s’ouvre avec toutes les séances cochées ; séance réalisée → l’acte reprend son rendez-vous et sa date ; séance annulée → rappel que son rendez-vous reste dans l’agenda. | déclencheur v119, `ProtocolesDermato` |
+| Accueil : séances à programmer | Encart de la salle d’attente (secrétaire et médecin) : patient, téléphone, « Séance 3 sur 6 », type (laser, peeling…), date prévue, retard. Le médecin voit en plus l’intitulé du protocole et les « rendez-vous passés, séance non enregistrée » (c’est à lui de dire ce qui s’est passé). | `SeancesAProgrammer` |
+| Accueil : patients à rappeler | Encart de la salle d’attente de la secrétaire : rappels de suivi dus sous 7 jours, nom, téléphone, échéance ; « à appeler » quand le patient n’a pas d’e-mail ; « Traité ». **Jamais le motif du rappel.** | `RappelsAAppeler`, route `/api/cabinet/rappels` |
+| Rappels internes du médecin | Tableau de bord › « À suivre » : séances à programmer (dont en retard), séances passées non enregistrées, séances de la semaine, résultats à lire, examens en retard, suivis à faire ; chaque pastille mène à l’écran où l’on agit. Rien quand tout est à jour. Les rappels de suivi (avec motif) restent dans leur encart existant. | `ASuivreDermato`, route `/api/dermato/a-suivre` |
+| Permissions | Voir les séances : « Voir l’agenda ». Programmer : « Gérer les rendez-vous ». Patients à rappeler : agenda + fiches patients ; « Traité » : + gérer les rendez-vous. Mode confidentiel : ni type de séance, ni motif. La secrétaire ne lit jamais l’intitulé, l’indication, la localisation ni la lésion (contrôlé par un test). Rien de tout cela hors des cabinets de dermatologie au Cabinet complet. | routes ci-dessus |
+| Rappels patients WhatsApp / SMS | **Non disponibles** : le système existant n’envoie que l’e-mail (décision du 14 oct. 2026 : WhatsApp limité à la confirmation, SMS reporté). Les séances programmées bénéficient du rappel e-mail de la veille, qui ne contient ni motif ni soin. | — |
+
+### Migration v119 (additive)
+
+`seances_protocole.appointment_id` (rendez-vous de la séance, effacé si le rendez-vous l’est) ; règles des séances reprises de la v116 + lien : rendez-vous du même dossier, actif, séance prévue ; tant que la séance est prévue, sa date est celle du rendez-vous ; déclencheur sur les rendez-vous (date, statut, présence) qui fait suivre la séance — sans effet chez les autres spécialités, qui n’ont pas de séances ; fonction `programmer_seance` (rendez-vous + lien dans une transaction) réservée au serveur. Aucune donnée réécrite. Vérification attendue : **1 / 1 / 1 / false**. Retour arrière en fin de fichier. Sans elle : encarts vides, « À suivre » compte les séances comme sans rendez-vous, la programmation répond « migration v119 ».
+
+### Tests
+
+- v119 rejouée sur base jetable par-dessus v43, v88, v101, v116 (contrainte anti-chevauchement des rendez-vous reproduite) : 41 vérifications (séance existante intacte ; fonction interdite au navigateur ; rendez-vous du bon médecin et du bon patient ; double programmation, séance d’un autre cabinet, créneau pris, chevauchement refusés sans rien créer ; déplacement suivi ; annulation et absence → à programmer, puis reprogrammable ; lien vers un autre dossier ou un rendez-vous annulé refusé ; séance réalisée figée ; protocole arrêté ; généraliste inchangé ; effacements). v116 et v118 rejouées : 64 et 62, inchangées.
+- 292 tests unitaires (15 nouveaux : états d’une séance côté agenda, absent/annulé, demande de programmation et ses refus, traduction des refus, résumé, compteurs « À suivre », confidentialité des routes de l’accueil lue dans le code, migration additive, réservé au dermatologue).
+- Vérification des types et compilation de production : OK.
+- Navigateur (aperçu fictif, supprimé) : secrétaire sans intitulé ni séance non enregistrée, médecin avec ; programmation de 2 séances ; « Traité » ; « Prendre RDV » depuis le dossier → « RDV le … à … » et boutons masqués ; création d’un protocole → formulaire ouvert, 3 séances cochées ; refus partiel affiché en orange ; séance en retard proposée à la date du jour ; téléphone 375 px sans défilement horizontal.
+- Non vérifié : parcours réel (rendez-vous créés en base, e-mail de confirmation) — à faire sur le compte de test après la v119.
 
 ## Décisions architecturales
 
@@ -368,7 +424,7 @@ Réponses d’Asmaa aux questions G (7 déc. 2026) :
 
 1. **Médicaments** : base marocaine réelle demandée (cabdivin.com, med.ma proposés). Asmaa déclare disposer de l’autorisation de réutilisation des deux sites (7 déc. 2026) ; collecte lancée ; base datée et sourcée, jamais inventée.
 2. **CIM-10 dès la première version** : recherche par code ou par intitulé (« Acné vulgaire » sans connaître le code) ; plusieurs diagnostics, un principal et des secondaires ; diagnostic libre si aucun code ne convient ; modification sans perte d’historique ; modèle extensible vers la CIM-11.
-3. **Stock** : suivi par lots — oui ; stock négatif — accepté (comme aujourd’hui).
+3. **Stock** : suivi par lots — oui ; stock négatif — accepté (comme aujourd’hui). Précisé le 8 déc. 2026 (phase 8) : chez le dermatologue, sortie sous zéro seulement confirmée avec un motif, tracée ; lots au choix par article.
 4. **Photos** : « fais au mieux » — choix technique laissé à l’équipe (voir phase 4).
 5. **Plusieurs spécialités** : le médecin choisit ses spécialités dans les Paramètres. Un dermatologue garde l’interface dermatologique (notes par fiche patient, etc.).
 
@@ -383,6 +439,8 @@ Réponses d’Asmaa aux questions G (7 déc. 2026) :
 - Phase 5 : voir sa section.
 - Phase 6 : voir sa section.
 - Phase 7 : voir sa section.
+- Phase 8 : voir sa section.
+- Phase 9 : voir sa section.
 
 ## Problèmes connus
 
@@ -394,7 +452,7 @@ Voir E.
 - Phase 4 : trancher la présence des photos dans l’export du dossier par le médecin.
 - Phase 5 : confirmer le passage de la v115 ; parcours connecté sur le compte de test. Le point 2 des décisions (CIM-10) est remplacé par la CIM-11 (arbitrage du 8 déc. 2026).
 - Phase 6 : parcours connecté sur le compte de test (v116 passée le 8 déc. 2026).
-- Phase 7 : parcours connecté sur le compte de test (v117 passée le 8 déc. 2026).
+- Phases 8 et 9 : parcours connecté sur le compte de test (sans e-mail réel à un patient).
 - Existant hors périmètre : l’export des données du patient (droit d’accès) ne contient pas les consultations structurées, toutes branches ; reprise par `?id=` qui détache la consultation de son rendez-vous en gastro et chez le généraliste.
 - Faille 6 (quota) à planifier.
 - Phases 1 à 10 ; questions G en attente.

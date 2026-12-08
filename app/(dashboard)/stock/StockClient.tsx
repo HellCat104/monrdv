@@ -25,11 +25,21 @@ import {
 import { formatDateShort, getNowInMaroc } from '@/lib/utils'
 import {
   alertesStock, etatArticle, etatPeremption, niveauLigne, ETAT_LABEL, SENS_LABEL,
-  UNITES_STOCK, valeurStock, jourMaroc,
+  UNITES_STOCK, valeurStock, jourMaroc, lotsTries, prochainLot,
   type ArticleStock, type MouvementStock, type SensMouvement, type NiveauLigne,
 } from '@/lib/stock'
+import {
+  ChampsLot, CHAMPS_LOT_VIDES, ConfirmationException, HistoriqueStock, LigneMouvement, PanneauLots, useLots,
+  type ChampsLotValeurs,
+} from '@/components/stock/StockLots'
 
-type Filtre = 'commander' | 'tous' | 'peremption'
+type Filtre = 'commander' | 'tous' | 'peremption' | 'historique'
+
+// Ce qu'un mouvement peut ajouter (v118, dermatologie) : le lot visé, le
+// motif d'une sortie confirmée sous zéro, ou le lot reçu.
+type ExtraMouvement = { lot_id?: string; exception?: string; lot?: { numero: string; peremption: string | null; prix: number | null; fournisseur: string | null } }
+type ResultatMouvement = { ok: boolean; insuffisant?: string }
+type Bouger = (id: string, sens: SensMouvement, q: number, motif?: string, extra?: ExtraMouvement) => Promise<ResultatMouvement>
 
 // La couleur suit le PIRE des deux soucis, la quantité et la péremption —
 // sans quoi un produit périmé dont il reste quatre seringues s'affichait en
@@ -40,7 +50,7 @@ const COULEUR: Record<NiveauLigne, string> = {
   neutre: 'text-gray-600 bg-white border-gray-200',
 }
 
-export default function StockClient({ categories }: { categories: string[] }) {
+export default function StockClient({ categories, dermato = false }: { categories: string[]; dermato?: boolean }) {
   const [articles, setArticles] = useState<ArticleStock[]>([])
   const [chargement, setChargement] = useState(true)
   const [indisponible, setIndisponible] = useState<string | null>(null)
@@ -52,6 +62,11 @@ export default function StockClient({ categories }: { categories: string[] }) {
   const [edition, setEdition] = useState<string | null>(null)
   const [mouvement, setMouvement] = useState<string | null>(null)
   const [journal, setJournal] = useState<string | null>(null)
+  const [lotsOuverts, setLotsOuverts] = useState<string | null>(null)
+  // Le suivi par lots et l'historique n'existent que chez le dermatologue, et
+  // seulement une fois la v118 passée.
+  const [lotsActifs, setLotsActifs] = useState(false)
+  const avecLots = dermato && lotsActifs
 
   const aujourdhui = jourMaroc(getNowInMaroc())
 
@@ -62,6 +77,7 @@ export default function StockClient({ categories }: { categories: string[] }) {
       if (!r.ok) { setErreur(d.error || 'Lecture impossible'); return }
       if (d.indisponible) { setIndisponible(d.message || 'Fonctionnalité en attente'); return }
       setArticles(d.articles ?? [])
+      setLotsActifs(!!d.lots)
       setIndisponible(null)
     } catch {
       setErreur('Le stock n’a pas pu être chargé.')
@@ -111,21 +127,24 @@ export default function StockClient({ categories }: { categories: string[] }) {
     setTimeout(() => setMessage(''), 4000)
   }
 
-  async function bouger(id: string, sens: SensMouvement, quantite: number, motif?: string) {
+  const bouger: Bouger = async (id, sens, quantite, motif, extra) => {
     setErreur('')
     const r = await fetch(`/api/stock/${id}/mouvement`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sens, quantite, motif }),
+      body: JSON.stringify({ sens, quantite, motif, ...(extra ?? {}) }),
     })
     const d = await r.json().catch(() => ({}))
-    if (!r.ok) { setErreur(d.error || 'Mouvement impossible'); return false }
+    // Stock insuffisant chez le dermatologue (v118) : la ligne demande la
+    // confirmation motivée, au lieu d'un message d'erreur.
+    if (r.status === 409 && d.code === 'stock_insuffisant') return { ok: false, insuffisant: d.error as string }
+    if (!r.ok) { setErreur(d.error || 'Mouvement impossible'); return { ok: false } }
     // On remplace la ligne par ce que la BASE renvoie, pas par ce qu'on avait
     // calculé : le nombre affiché doit être celui qui est enregistré.
     if (d.article) {
       setArticles((xs) => xs.map((a) => (a.id === id ? { ...a, ...d.article } : a)))
     } else { await charger() }
     if (d.avertissement) setErreur(d.avertissement)
-    return true
+    return { ok: true }
   }
 
   if (indisponible) {
@@ -183,6 +202,7 @@ export default function StockClient({ categories }: { categories: string[] }) {
           ['commander', `À commander${alertes.aCommander.length ? ` (${alertes.aCommander.length})` : ''}`],
           ['peremption', `Péremptions${alertes.perimes.length + alertes.bientotPerimes.length ? ` (${alertes.perimes.length + alertes.bientotPerimes.length})` : ''}`],
           ['tous', `Tout (${articles.length})`],
+          ...(avecLots ? [['historique', 'Historique']] : []),
         ] as [Filtre, string][]).map(([k, label]) => (
           <button key={k} onClick={() => setFiltre(k)}
             className={`text-xs font-medium rounded-full px-3 py-1.5 border transition ${
@@ -211,6 +231,7 @@ export default function StockClient({ categories }: { categories: string[] }) {
       {nouveau && (
         <FicheArticle
           categories={categories}
+          avecLots={avecLots}
           onAnnuler={() => setNouveau(false)}
           onEnregistrer={async (champs) => {
             const r = await fetch('/api/stock', {
@@ -219,7 +240,7 @@ export default function StockClient({ categories }: { categories: string[] }) {
             })
             const d = await r.json().catch(() => ({}))
             if (!r.ok) { setErreur(d.error || 'Création impossible'); return false }
-            setNouveau(false); setErreur('')
+            setNouveau(false); setErreur(d.avertissement || '')
             flash(`« ${d.article?.nom ?? champs.nom} » est entré au stock.`)
             await charger()
             return true
@@ -228,7 +249,9 @@ export default function StockClient({ categories }: { categories: string[] }) {
       )}
 
       {/* ── La liste ─────────────────────────────────────────────────────── */}
-      {chargement ? (
+      {filtre === 'historique' ? (
+        <HistoriqueStock />
+      ) : chargement ? (
         <p className="text-sm text-gray-400">Chargement…</p>
       ) : articles.length === 0 ? (
         <Cadre>
@@ -260,6 +283,9 @@ export default function StockClient({ categories }: { categories: string[] }) {
                     article={a}
                     aujourdhui={aujourdhui}
                     categories={categories}
+                    avecLots={avecLots}
+                    lotsOuverts={lotsOuverts === a.id}
+                    onLots={() => setLotsOuverts(lotsOuverts === a.id ? null : a.id)}
                     enEdition={edition === a.id}
                     enMouvement={mouvement === a.id}
                     journalOuvert={journal === a.id}
@@ -313,29 +339,53 @@ function Cadre({ children }: { children: React.ReactNode }) {
 // ── UNE LIGNE ───────────────────────────────────────────────────────────────
 
 function Ligne({
-  article: a, aujourdhui, categories, enEdition, enMouvement, journalOuvert,
+  article: a, aujourdhui, categories, avecLots, lotsOuverts, onLots, enEdition, enMouvement, journalOuvert,
   onEditer, onMouvement, onJournal, onBouger, onEnregistrer, onArchiver,
 }: {
   article: ArticleStock
   aujourdhui: string
   categories: string[]
+  avecLots: boolean
+  lotsOuverts: boolean
+  onLots: () => void
   enEdition: boolean
   enMouvement: boolean
   journalOuvert: boolean
   onEditer: () => void
   onMouvement: () => void
   onJournal: () => void
-  onBouger: (id: string, sens: SensMouvement, q: number, motif?: string) => Promise<boolean>
+  onBouger: Bouger
   onEnregistrer: (champs: Record<string, unknown>) => Promise<boolean>
   onArchiver: () => void
 }) {
   const etat = etatArticle(a)
   const perim = etatPeremption(a, aujourdhui)
   const [occupe, setOccupe] = useState(false)
+  const parLots = avecLots && !!a.suivi_lots
+  // Relire les lots après chaque mouvement de cette ligne.
+  const [version, setVersion] = useState(0)
+  const { lots, utilisations } = useLots(a.id, parLots && (lotsOuverts || enMouvement), version)
+  // Une sortie refusée faute de stock, en attente de confirmation motivée.
+  const [enAttente, setEnAttente] = useState<{ message: string; rejouer: (exception: string) => Promise<ResultatMouvement> } | null>(null)
+
+  const bougerIci: Bouger = async (id, sens, q, motif, extra) => {
+    const r = await onBouger(id, sens, q, motif, extra)
+    if (r.ok) setVersion((v) => v + 1)
+    if (!r.ok && r.insuffisant) {
+      setEnAttente({
+        message: r.insuffisant,
+        rejouer: (exception) => onBouger(id, sens, q, motif, { ...(extra ?? {}), exception }),
+      })
+    }
+    return r
+  }
 
   async function rapide(sens: SensMouvement) {
+    // Un article suivi par lots ne reçoit pas d'unité « sans lot » d'un clic :
+    // l'entrée passe par le panneau, qui demande le numéro.
+    if (sens === 'entree' && parLots) { onMouvement(); return }
     setOccupe(true)
-    await onBouger(a.id, sens, 1, sens === 'sortie' ? 'Au fauteuil' : 'Réassort')
+    await bougerIci(a.id, sens, 1, sens === 'sortie' ? 'Au fauteuil' : 'Réassort')
     setOccupe(false)
   }
 
@@ -391,6 +441,10 @@ function Ligne({
         ) : null}
 
         <div className="flex items-center gap-1 shrink-0">
+          {parLots && (
+            <button onClick={onLots} title="Les lots de cet article et les actes qui les ont utilisés"
+              className="text-[11px] text-primary-600 hover:text-primary-700 px-1.5">Lots</button>
+          )}
           <button onClick={onMouvement} title="Entrée, sortie, inventaire"
             className="text-[11px] text-primary-600 hover:text-primary-700 px-1.5">Mouvement</button>
           <button onClick={onJournal} title="Journal de l’article"
@@ -400,16 +454,33 @@ function Ligne({
         </div>
       </div>
 
-      {enMouvement && (
-        <PanneauMouvement
-          article={a}
-          onAnnuler={onMouvement}
-          onValider={async (sens, q, motif) => {
-            const ok = await onBouger(a.id, sens, q, motif)
-            if (ok) onMouvement()
-            return ok
+      {enAttente && (
+        <ConfirmationException
+          message={enAttente.message}
+          onAnnuler={() => setEnAttente(null)}
+          onConfirmer={async (exception) => {
+            const r = await enAttente.rejouer(exception)
+            if (r.ok) { setEnAttente(null); setVersion((v) => v + 1); if (enMouvement) onMouvement() }
           }}
         />
+      )}
+
+      {enMouvement && !enAttente && (
+        <PanneauMouvement
+          article={a}
+          parLots={parLots}
+          lots={lots}
+          onAnnuler={onMouvement}
+          onValider={async (sens, q, motif, extra) => {
+            const r = await bougerIci(a.id, sens, q, motif, extra)
+            if (r.ok) onMouvement()
+            return r.ok
+          }}
+        />
+      )}
+
+      {lotsOuverts && parLots && (
+        <PanneauLots article={a} aujourdhui={aujourdhui} lots={lots} utilisations={utilisations} />
       )}
 
       {enEdition && (
@@ -417,6 +488,7 @@ function Ligne({
           <FicheArticle
             article={a}
             categories={categories}
+            avecLots={avecLots}
             onAnnuler={onEditer}
             onEnregistrer={onEnregistrer}
             onArchiver={onArchiver}
@@ -432,16 +504,24 @@ function Ligne({
 // ── LE PANNEAU DE MOUVEMENT ─────────────────────────────────────────────────
 
 function PanneauMouvement({
-  article: a, onAnnuler, onValider,
+  article: a, parLots = false, lots = null, onAnnuler, onValider,
 }: {
   article: ArticleStock
+  parLots?: boolean
+  lots?: import('@/lib/stock').LotStock[] | null
   onAnnuler: () => void
-  onValider: (sens: SensMouvement, q: number, motif?: string) => Promise<boolean>
+  onValider: (sens: SensMouvement, q: number, motif?: string, extra?: ExtraMouvement) => Promise<boolean>
 }) {
   const [sens, setSens] = useState<SensMouvement>('entree')
   const [q, setQ] = useState('')
   const [motif, setMotif] = useState('')
   const [occupe, setOccupe] = useState(false)
+  // Suivi par lots : le lot reçu (entrée) ou visé (sortie, inventaire).
+  const [champsLot, setChampsLot] = useState<ChampsLotValeurs>(CHAMPS_LOT_VIDES)
+  const [lotVise, setLotVise] = useState('')
+  const [probleme, setProbleme] = useState('')
+  const enStock = lotsTries(lots ?? []).filter((l) => Number(l.quantite) > 0)
+  const auto = prochainLot(lots ?? [])
 
   return (
     <div className="border-t border-gray-200 bg-white rounded-b-xl p-3 space-y-2">
@@ -459,6 +539,26 @@ function PanneauMouvement({
         {sens === 'sortie' && 'Consommé, cassé, jeté : la quantité se retire du stock.'}
         {sens === 'inventaire' && `Vous avez compté l’étagère : ce chiffre REMPLACE le stock (actuellement ${Number(a.quantite)} ${a.unite}).`}
       </p>
+      {parLots && sens === 'entree' && <ChampsLot valeurs={champsLot} onChange={setChampsLot} />}
+      {parLots && sens !== 'entree' && (
+        <label className="block text-[11px] text-gray-500">
+          {sens === 'sortie' ? 'Lot' : 'Ce que vous avez compté'}
+          <select value={lotVise} onChange={(e) => setLotVise(e.target.value)}
+            className="block mt-0.5 text-sm rounded-lg border border-gray-200 px-2 py-1.5 w-full sm:w-auto">
+            <option value="">
+              {sens === 'sortie'
+                ? (auto ? `Automatique — le plus proche de la péremption (lot ${auto.numero})` : 'Automatique (aucun lot en stock : hors lot)')
+                : 'Tout l’article (tous lots confondus)'}
+            </option>
+            {(sens === 'sortie' ? enStock : lotsTries(lots ?? [])).map((l) => (
+              <option key={l.id} value={l.id}>
+                Lot {l.numero}{l.peremption ? ` — pér. ${formatDateShort(l.peremption)}` : ''} — reste {Number(l.quantite)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {probleme && <p className="text-[11px] text-red-600">{probleme}</p>}
       <div className="flex items-center gap-1.5 flex-wrap">
         <input value={q} onChange={(e) => setQ(e.target.value)} inputMode="decimal"
           placeholder={sens === 'inventaire' ? 'Quantité comptée' : 'Quantité'}
@@ -471,10 +571,20 @@ function PanneauMouvement({
       <div className="flex items-center gap-2">
         <button type="button" disabled={occupe}
           onClick={async () => {
-            const n = Number(q)
-            if (!Number.isFinite(n) || n <= 0) return
+            const n = Number(q.replace(',', '.'))
+            if (!Number.isFinite(n) || n <= 0) { setProbleme('La quantité doit être supérieure à zéro.'); return }
+            let extra: ExtraMouvement | undefined
+            if (parLots && sens === 'entree') {
+              if (!champsLot.numero.trim()) { setProbleme('Indiquez le numéro de lot.'); return }
+              const prix = champsLot.prix.trim() ? Number(champsLot.prix.replace(',', '.')) : null
+              if (prix !== null && (!Number.isFinite(prix) || prix < 0)) { setProbleme('Prix d’achat illisible.'); return }
+              extra = { lot: { numero: champsLot.numero.trim(), peremption: champsLot.peremption || null, prix, fournisseur: champsLot.fournisseur.trim() || null } }
+            } else if (parLots && lotVise) {
+              extra = { lot_id: lotVise }
+            }
+            setProbleme('')
             setOccupe(true)
-            await onValider(sens, n, motif.trim() || undefined)
+            await onValider(sens, n, motif.trim() || undefined, extra)
             setOccupe(false)
           }}
           className="text-xs font-medium bg-primary-500 text-white rounded-lg px-3 py-1.5 hover:bg-primary-600 disabled:opacity-60">
@@ -508,17 +618,7 @@ function Journal({ articleId, unite }: { articleId: string; unite: string }) {
         <p className="text-[11px] text-gray-400 italic">Aucun mouvement enregistré pour cet article.</p>
       ) : (
         <ul className="space-y-0.5">
-          {lignes.map((m) => (
-            <li key={m.id} className="text-[11px] text-gray-600 flex items-center gap-2 flex-wrap">
-              <span className="text-gray-400 tabular-nums">{formatDateShort(m.created_at.slice(0, 10))}</span>
-              <span className={`font-medium ${
-                m.sens === 'entree' ? 'text-emerald-700' : m.sens === 'sortie' ? 'text-red-700' : 'text-gray-700'}`}>
-                {SENS_LABEL[m.sens]} {m.sens === 'entree' ? '+' : m.sens === 'sortie' ? '−' : '='}{Number(m.quantite)}
-              </span>
-              <span className="text-gray-400">reste {Number(m.quantite_apres)} {unite}</span>
-              {m.motif && <span className="text-gray-500 truncate">· {m.motif}</span>}
-            </li>
-          ))}
+          {lignes.map((m) => <LigneMouvement key={m.id} m={m} unite={unite} />)}
         </ul>
       )}
     </div>
@@ -528,10 +628,11 @@ function Journal({ articleId, unite }: { articleId: string; unite: string }) {
 // ── LA FICHE (création et modification) ─────────────────────────────────────
 
 function FicheArticle({
-  article, categories, onAnnuler, onEnregistrer, onArchiver,
+  article, categories, avecLots = false, onAnnuler, onEnregistrer, onArchiver,
 }: {
   article?: ArticleStock
   categories: string[]
+  avecLots?: boolean
   onAnnuler: () => void
   onEnregistrer: (champs: Record<string, unknown>) => Promise<boolean>
   onArchiver?: () => void
@@ -548,6 +649,8 @@ function FicheArticle({
   const [notes, setNotes] = useState(article?.notes ?? '')
   const [occupe, setOccupe] = useState(false)
   const [confirmeArchive, setConfirmeArchive] = useState(false)
+  const [suiviLots, setSuiviLots] = useState(!!article?.suivi_lots)
+  const [champsLot, setChampsLot] = useState<ChampsLotValeurs>(CHAMPS_LOT_VIDES)
 
   const champ = 'text-sm rounded-lg border border-gray-200 px-2.5 py-1.5 w-full'
 
@@ -577,7 +680,7 @@ function FicheArticle({
         </label>
         {!article && (
           <label className="block">
-            <span className="text-[11px] text-gray-500">Quantité en rayon aujourd’hui</span>
+            <span className="text-[11px] text-gray-500">{suiviLots ? 'Quantité reçue (premier lot)' : 'Quantité en rayon aujourd’hui'}</span>
             <input value={quantite} onChange={(e) => setQuantite(e.target.value)} inputMode="decimal"
               className={champ} placeholder="0" />
           </label>
@@ -587,10 +690,16 @@ function FicheArticle({
           <input value={seuil} onChange={(e) => setSeuil(e.target.value)} inputMode="decimal"
             className={champ} placeholder="laisser vide pour ne pas être prévenu" />
         </label>
-        <label className="block">
-          <span className="text-[11px] text-gray-500">Péremption la plus proche</span>
-          <input type="date" value={peremption ?? ''} onChange={(e) => setPeremption(e.target.value)} className={champ} />
-        </label>
+        {suiviLots ? (
+          <p className="text-[11px] text-gray-500 self-end pb-2">
+            Péremption : celle du lot le plus proche, tenue toute seule.
+          </p>
+        ) : (
+          <label className="block">
+            <span className="text-[11px] text-gray-500">Péremption la plus proche</span>
+            <input type="date" value={peremption ?? ''} onChange={(e) => setPeremption(e.target.value)} className={champ} />
+          </label>
+        )}
         <label className="block">
           <span className="text-[11px] text-gray-500">Fournisseur</span>
           <input value={fournisseur} onChange={(e) => setFournisseur(e.target.value)} className={champ} />
@@ -609,6 +718,20 @@ function FicheArticle({
             placeholder="Teinte, lot, emplacement dans le meuble…" />
         </label>
       </div>
+
+      {avecLots && (
+        <label className="flex items-start gap-2 text-xs text-gray-700">
+          <input type="checkbox" checked={suiviLots} onChange={(e) => setSuiviLots(e.target.checked)} className="mt-0.5" />
+          <span>
+            <span className="font-medium">Suivi par lots</span> — chaque entrée porte un n° de lot, une péremption et
+            un prix ; la sortie prend d’abord le lot qui périme le plus tôt, et chaque acte garde le lot utilisé.
+            Pour les injectables et ce qui doit être tracé, pas pour les gants.
+          </span>
+        </label>
+      )}
+      {avecLots && suiviLots && !article && quantite !== '' && Number(quantite.replace(',', '.')) > 0 && (
+        <ChampsLot valeurs={champsLot} onChange={setChampsLot} />
+      )}
 
       {article && (
         <p className="text-[11px] text-gray-400">
@@ -629,6 +752,16 @@ function FicheArticle({
               notes,
             }
             if (!article) champs.quantite = quantite === '' ? 0 : quantite
+            if (avecLots && suiviLots !== !!article?.suivi_lots) champs.suivi_lots = suiviLots
+            if (avecLots && suiviLots && !article) {
+              champs.suivi_lots = true
+              champs.lot = {
+                numero: champsLot.numero.trim(), peremption: champsLot.peremption || null,
+                prix: champsLot.prix.trim() || null, fournisseur: champsLot.fournisseur.trim() || null,
+              }
+              // Le prix du lot sert aussi de prix d'achat de l'article.
+              if (!prix && champsLot.prix.trim()) champs.prix_achat = champsLot.prix.trim()
+            }
             await onEnregistrer(champs)
             setOccupe(false)
           }}

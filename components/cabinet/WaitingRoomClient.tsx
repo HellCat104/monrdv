@@ -19,6 +19,8 @@ import { format } from 'date-fns'
 import EncaisserDialog, { type RdvAEncaisser } from '@/components/cabinet/EncaisserDialog'
 import PanneauMedecin, { BoutonMedecin, type RdvEchange } from '@/components/cabinet/PanneauMedecin'
 import AReprogrammer from '@/components/cabinet/AReprogrammer'
+import SeancesAProgrammer from '@/components/cabinet/SeancesAProgrammer'
+import RappelsAAppeler from '@/components/cabinet/RappelsAAppeler'
 import type { StaffPermissions, ConsultationType } from '@/types'
 import { Armchair, BellRing, ChevronDown, Banknote, FileText } from 'lucide-react'
 import TableauFile from '@/components/cabinet/TableauFile'
@@ -180,6 +182,14 @@ export default function WaitingRoomClient({
           c'est le seul endroit du cabinet où une consigne d'hier reste
           visible. Elle rend null quand il n'y en a pas. */}
       <AReprogrammer peutSolder={!!permissions?.mark_attendance} medecin={medecin} />
+
+      {/* Dermatologie (phase 9) : les séances de protocole sans rendez-vous,
+          et — chez la secrétaire — les patients à rappeler. Les deux encarts
+          n'existent que dans un cabinet de dermatologie, et seulement s'ils
+          ont quelque chose à dire. Le médecin voit ses rappels sur son
+          tableau de bord, avec leur motif. */}
+      <SeancesAProgrammer medecin={medecin} peutProgrammer={medecin || !!permissions?.manage_appointments} />
+      {!medecin && <RappelsAAppeler />}
 
       <div className="flex items-center justify-between flex-wrap gap-2">
         {/* Le rôle de l'écran, écrit. Deux écrans qui se ressemblent et dont

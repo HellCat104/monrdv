@@ -62,3 +62,24 @@ export function tableStockAbsente(error: { code?: string; message?: string } | n
 }
 
 export const STOCK_NON_ACTIVE = 'Le stock attend une migration de la base (v88).'
+
+/** Les refus NOMMÉS des fonctions du stock (v118) : stock insuffisant chez un
+ *  dermatologue, lot trop petit, saisie invalide. Leur texte est écrit par
+ *  nos fonctions SQL, en français : on peut le montrer tel quel. Un refus
+ *  technique (contrainte, droits) garde un message générique. */
+export function refusMouvement(error: { code?: string; message?: string } | null): NextResponse | null {
+  if (!error) return null
+  const texte = String(error.message ?? '')
+  if (error.code === 'MRSTK') {
+    return NextResponse.json({ error: texte, code: 'stock_insuffisant' }, { status: 409 })
+  }
+  if (error.code === 'MRLOT') {
+    return NextResponse.json({ error: texte, code: 'lot_insuffisant' }, { status: 409 })
+  }
+  if ((error.code === '23514' || error.code === 'P0002') && !/^new row|violates|constraint/i.test(texte)) {
+    return NextResponse.json({ error: texte }, { status: 400 })
+  }
+  return null
+}
+
+export const LOTS_NON_ACTIFS = 'Le suivi par lots attend une migration de la base (v118).'

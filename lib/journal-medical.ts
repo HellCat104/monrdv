@@ -385,7 +385,7 @@ const CHAMPS: Record<string, string> = {
   indication: 'Indication',
   localisation: 'Localisation',
   compte_rendu: 'Compte rendu',
-  cout: 'Coût de revient',
+  cout: 'Autres frais',
   ajoute_au_rdv_le: 'Prix ajouté au rendez-vous le',
   motif_annulation: 'Motif de l’annulation',
   acte_id: 'Acte',
@@ -396,6 +396,9 @@ const CHAMPS: Record<string, string> = {
   quantite: 'Quantité',
   unite: 'Unité',
   sortie_stock: 'Sorti du stock',
+  // Lots et coûts (v118)
+  stock_lot_id: 'Lot du stock',
+  cout_unitaire: 'Prix d’achat unitaire',
   intitule: 'Intitulé',
   frequence_jours: 'Intervalle (jours)',
   date_debut: 'Date de début',

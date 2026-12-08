@@ -29,7 +29,10 @@ import {
   FormulaireActe, champ, lireRendezVous, COLONNES_RDV, libelleRdv, motifOuLibelle, ajouterPrixAuRdv, montant, aujourdhui,
   type ConsultationCourte, type RendezVousCourt,
 } from './ActesDermato'
-import { CalendarClock, ListOrdered, Plus, Repeat, X } from 'lucide-react'
+import { posableAuCabinet } from '@/lib/motifs-dentaires'
+import { etatAgendaSeance, aProgrammer, libelleHeure, LIBELLES_ETAT_AGENDA, type RdvSeance } from '@/lib/seances-agenda'
+import ProgrammerSeances, { type MotifCourt, type PosteCourt, type SeanceAProgrammer } from './ProgrammerSeances'
+import { CalendarCheck, CalendarClock, CalendarPlus, ListOrdered, Plus, Repeat, X } from 'lucide-react'
 
 const MOTIFS_ANNULATION_SEANCE: ChoixMotif[] = [
   { cle: 'autre', libelle: 'Patient absent ou report', aide: 'Précisez ci-dessous si besoin.' },
@@ -61,6 +64,8 @@ export default function ProtocolesDermato({ patientId, doctorId }: { patientId: 
   const [manqueMigration, setManqueMigration] = useState(false)
   const [erreur, setErreur] = useState('')
   const [info, setInfo] = useState('')
+  // Une partie des rendez-vous n'a pas pu être prise : ni une réussite, ni une erreur.
+  const [avertissement, setAvertissement] = useState('')
   const [vue, setVue] = useState<'synthese' | 'chronologie'>('synthese')
   const [creation, setCreation] = useState(false)
   const [aRealiser, setARealiser] = useState<Seance | null>(null)
@@ -68,6 +73,11 @@ export default function ProtocolesDermato({ patientId, doctorId }: { patientId: 
   const [aArreter, setAArreter] = useState<Protocole | null>(null)
   const [reprogrammer, setReprogrammer] = useState<{ id: string; date: string } | null>(null)
   const [edition, setEdition] = useState<{ id: string; prix: string; observations: string } | null>(null)
+  // Phase 9 : le rendez-vous de chaque séance (v119), et la prise de rendez-vous.
+  const [rdvSeances, setRdvSeances] = useState<Record<string, RdvSeance>>({})
+  const [motifs, setMotifs] = useState<MotifCourt[]>([])
+  const [postes, setPostes] = useState<PosteCourt[]>([])
+  const [programmer, setProgrammer] = useState<{ protocole: string; ancre: string; initiales: string[] } | null>(null)
 
   const charger = useCallback(async () => {
     const [p, s, l, c, r] = await Promise.all([
@@ -89,6 +99,21 @@ export default function ProtocolesDermato({ patientId, doctorId }: { patientId: 
     setLesions((l.data ?? []) as LesionSuivie[])
     setConsultations((c.data ?? []) as ConsultationCourte[])
     setRendezVous((r.data ?? []).map((x) => lireRendezVous(x as Record<string, unknown>)))
+    // Les rendez-vous des séances : statut et présence disent si la séance
+    // est encore retenue (annulé ou patient absent : non).
+    const idsRdv = ss.map((x) => x.appointment_id).filter((x): x is string => !!x)
+    const [rs, mt, po] = await Promise.all([
+      idsRdv.length
+        ? supabase.from('appointments').select('id, date, time, status, attendance').in('id', idsRdv).eq('doctor_id', doctorId)
+        : Promise.resolve({ data: [] as RdvSeance[] }),
+      supabase.from('consultation_types').select('id, name, duration_minutes, rdv, acte').eq('doctor_id', doctorId).eq('active', true)
+        .order('created_at', { ascending: true }).order('name', { ascending: true }),
+      supabase.from('cabinet_postes').select('id, nom').eq('doctor_id', doctorId).eq('actif', true).order('ordre', { ascending: true }),
+    ])
+    setRdvSeances(Object.fromEntries(((rs.data ?? []) as RdvSeance[]).map((r) => [r.id, r])))
+    setMotifs(((mt.data ?? []) as (MotifCourt & { rdv?: boolean | null; acte?: boolean | null })[]).filter(posableAuCabinet)
+      .map((m) => ({ id: m.id, name: m.name, duration_minutes: m.duration_minutes })))
+    setPostes((po.data ?? []) as PosteCourt[])
     const ids = ss.map((x) => x.acte_id).filter((x): x is string => !!x)
     if (ids.length) {
       const a = await supabase.from('actes_patient').select(COLONNES_ACTE_DERMATO).in('id', ids)
@@ -123,8 +148,12 @@ export default function ProtocolesDermato({ patientId, doctorId }: { patientId: 
     })
     if (error || !data) return messageErreurActe(error, 'Le protocole n’a pas pu être créé.')
     setCreation(false)
-    setInfo('Protocole créé avec ses séances. Les rendez-vous se prennent comme d’habitude dans l’agenda.')
+    setInfo('Protocole créé avec ses séances. Prenez les rendez-vous maintenant ci-dessous, ou plus tard (la secrétaire les voit dans sa salle d’attente).')
     await charger()
+    // Proposer d'emblée de prendre tous les rendez-vous du protocole.
+    const id = (data as { id?: string }).id
+    const { data: nouvelles } = await supabase.from('seances_protocole').select('id, numero').eq('protocole_id', id ?? '').order('numero')
+    if (id && nouvelles?.length) setProgrammer({ protocole: id, ancre: nouvelles[0].id, initiales: nouvelles.map((x) => x.id) })
   }
 
   async function realiser(se: Seance, s: SaisieActeDermato, observation: string): Promise<string | void> {
@@ -158,11 +187,15 @@ export default function ProtocolesDermato({ patientId, doctorId }: { patientId: 
     if (error) return messageErreurActe(error, 'La séance n’a pas pu être annulée.')
     if (!data?.length) { setAAnnuler(null); setErreur('Cette séance a changé depuis un autre écran. La liste est rechargée.'); charger(); return }
     setAAnnuler(null)
+    // Le rendez-vous ne s'annule pas tout seul : le patient vient peut-être
+    // pour autre chose ce jour-là. On le dit, avec la date.
+    const rdv = etatDe(se) === 'programmee' && se.appointment_id ? rdvSeances[se.appointment_id] : null
+    setInfo(rdv ? `Séance annulée. Son rendez-vous du ${formatDateShort(rdv.date)} reste dans l’agenda : annulez-le aussi si le patient ne doit pas venir.` : '')
     await charger()
   }
 
   async function majSeance(se: Seance, champs: Record<string, unknown>, statutAttendu: Seance['statut'], defaut: string) {
-    setErreur(''); setInfo('')
+    setErreur(''); setInfo(''); setAvertissement('')
     const { error, data } = await supabase.from('seances_protocole').update(champs)
       .eq('id', se.id).eq('statut', statutAttendu).select('id')
     if (error) { signaler(error, defaut); return false }
@@ -172,7 +205,7 @@ export default function ProtocolesDermato({ patientId, doctorId }: { patientId: 
   }
 
   async function ajouterSeance(p: Protocole) {
-    setErreur(''); setInfo('')
+    setErreur(''); setInfo(''); setAvertissement('')
     const ss = seancesDe(p.id)
     const numero = (ss.reduce((m, x) => Math.max(m, x.numero), 0)) + 1
     if (numero > 100) { setErreur('Un protocole compte au plus 100 séances.'); return }
@@ -195,7 +228,7 @@ export default function ProtocolesDermato({ patientId, doctorId }: { patientId: 
   }
 
   async function reprendre(p: Protocole) {
-    setErreur(''); setInfo('')
+    setErreur(''); setInfo(''); setAvertissement('')
     const ss = seancesDe(p.id)
     const fini = !ss.some((x) => x.statut === 'prevue') && ss.some((x) => x.statut === 'realisee')
     const r = await majProtocole(p, { statut: fini ? 'termine' : 'en_cours' })
@@ -203,7 +236,7 @@ export default function ProtocolesDermato({ patientId, doctorId }: { patientId: 
   }
 
   async function ajouterAuRdv(a: ActeDermato) {
-    setErreur(''); setInfo('')
+    setErreur(''); setInfo(''); setAvertissement('')
     const r = await ajouterPrixAuRdv(supabase, a, rdvDe(a.appointment_id))
     if (r.ok) setInfo(`Montant du rendez-vous porté à ${montant(r.du)}. La secrétaire l’encaisse comme d’habitude.`)
     else setErreur(r.erreur)
@@ -220,10 +253,19 @@ export default function ProtocolesDermato({ patientId, doctorId }: { patientId: 
     )
   }
 
+  const etatDe = (se: Seance) => etatAgendaSeance(se, se.appointment_id ? rdvSeances[se.appointment_id] ?? null : null, jour)
+  const aProgrammerDe = (p: Protocole): SeanceAProgrammer[] => {
+    const ss = seancesDe(p.id)
+    const total = ss.reduce((m, x) => Math.max(m, x.numero), 0)
+    return ss.filter((x) => aProgrammer(etatDe(x))).map((x) => ({ id: x.id, numero: x.numero, total, date_prevue: x.date_prevue }))
+  }
+
   const ligneSeance = (se: Seance, p: Protocole, avecProtocole: boolean) => {
     const a = se.acte_id ? actes[se.acte_id] ?? null : null
     const r = a ? rdvDe(a.appointment_id) : null
-    const retard = se.statut === 'prevue' && se.date_prevue < jour
+    const etat = etatDe(se)
+    const rdvLie = se.appointment_id ? rdvSeances[se.appointment_id] ?? null : null
+    const retard = etat === 'en_retard'
     const modifiable = p.statut !== 'arrete'
     return (
       <li key={se.id} className="py-2 border-t border-gray-100 first:border-t-0">
@@ -237,12 +279,31 @@ export default function ProtocolesDermato({ patientId, doctorId }: { patientId: 
           <span className={`text-xs px-2 py-0.5 rounded-full ${se.statut === 'realisee' ? 'bg-green-50 text-green-700' : se.statut === 'annulee' ? 'bg-gray-100 text-gray-500' : 'bg-blue-50 text-blue-700'}`}>
             {LIBELLES_STATUT_SEANCE[se.statut]}
           </span>
+          {etat === 'programmee' && rdvLie && (
+            <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 inline-flex items-center gap-1" title="Pour changer la date, déplacez le rendez-vous dans l’agenda : la séance suit.">
+              <CalendarCheck className="h-3 w-3" /> RDV le {formatDateShort(rdvLie.date)}{rdvLie.time ? ` à ${libelleHeure(rdvLie.time)}` : ''}
+            </span>
+          )}
+          {etat === 'non_enregistree' && rdvLie && (
+            <span className="text-xs px-2 py-0.5 rounded-full bg-red-50 text-red-700">
+              {LIBELLES_ETAT_AGENDA.non_enregistree} (RDV du {formatDateShort(rdvLie.date)})
+            </span>
+          )}
           {a && a.prix > 0 && <span className="text-xs text-gray-600">{montant(a.prix)} · {LIBELLES_PAIEMENT[statutPaiement(a, r)]}</span>}
           <span className="ml-auto flex flex-wrap gap-1.5">
             {se.statut === 'prevue' && modifiable && (
               <>
                 <Button type="button" size="sm" onClick={() => { setARealiser(se); setInfo(''); setErreur('') }}>Réaliser</Button>
-                <Button type="button" size="sm" variant="outline" onClick={() => setReprogrammer({ id: se.id, date: se.date_prevue })}>Reprogrammer</Button>
+                {aProgrammer(etat) && (
+                  <Button type="button" size="sm" variant="outline" onClick={() => { setProgrammer({ protocole: p.id, ancre: se.id, initiales: [se.id] }); setInfo(''); setErreur('') }}>
+                    <CalendarPlus className="h-3.5 w-3.5 mr-1" /> Prendre RDV
+                  </Button>
+                )}
+                {/* Une séance qui a son rendez-vous se déplace dans l'agenda : la
+                    date de la séance suit le rendez-vous (v119). */}
+                {aProgrammer(etat) && (
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setReprogrammer({ id: se.id, date: se.date_prevue })}>Changer la date prévue</Button>
+                )}
                 <Button type="button" size="sm" variant="ghost" className="text-red-600" onClick={() => setAAnnuler(se)}>Annuler</Button>
               </>
             )}
@@ -264,6 +325,20 @@ export default function ProtocolesDermato({ patientId, doctorId }: { patientId: 
               if (await majSeance(se, { date_prevue: reprogrammer.date }, 'prevue', 'La séance n’a pas pu être reprogrammée.')) setReprogrammer(null)
             }}>Enregistrer</Button>
             <Button type="button" size="sm" variant="ghost" onClick={() => setReprogrammer(null)}>Annuler</Button>
+          </div>
+        )}
+        {programmer?.ancre === se.id && (
+          <div className="mt-2">
+            <ProgrammerSeances
+              seances={aProgrammerDe(p)} initiales={programmer.initiales} motifs={motifs} postes={postes}
+              medecin aujourdhui={jour}
+              onTermine={(texte, issue) => {
+                setProgrammer(null); setInfo(''); setErreur(''); setAvertissement('')
+                if (issue === 'ok') setInfo(texte); else if (issue === 'partiel') setAvertissement(texte); else setErreur(texte)
+                charger()
+              }}
+              onFermer={() => setProgrammer(null)}
+            />
           </div>
         )}
         {aRealiser?.id === se.id && (
@@ -299,6 +374,7 @@ export default function ProtocolesDermato({ patientId, doctorId }: { patientId: 
 
       {erreur && <p className="text-sm text-red-600">{erreur}</p>}
       {info && <p className="text-sm text-green-700">{info}</p>}
+      {avertissement && <p className="text-sm text-amber-700">{avertissement}</p>}
 
       {creation && <CreationProtocole lesions={lesions} onCreer={creer} onFermer={() => setCreation(false)} />}
 
@@ -432,13 +508,16 @@ function RealisationSeance({ seance, protocole, lesions, consultations, rendezVo
 }) {
   const [observation, setObservation] = useState('')
   const jour = aujourdhui()
+  // La séance a son rendez-vous (v119) : c'est lui, et sa date, que l'acte
+  // reprend — y compris pour une séance enregistrée après coup.
+  const lie = seance.appointment_id ? rendezVous.find((r) => r.id === seance.appointment_id && r.date <= jour) ?? null : null
   const initial: SaisieActeDermato = {
-    ...saisieVide(jour),
+    ...saisieVide(lie ? lie.date : jour),
     type_acte: protocole.type_acte, categorie_acte: protocole.categorie_acte,
     libelle: `${protocole.intitule} — séance ${seance.numero}`.slice(0, 200),
     indication: protocole.indication ?? '', localisation: protocole.localisation ?? '',
     lesion_id: protocole.lesion_id ?? '',
-    appointment_id: rendezVous.find((r) => r.date === jour)?.id ?? '',
+    appointment_id: lie?.id ?? rendezVous.find((r) => r.date === jour)?.id ?? '',
   }
   return (
     <FormulaireActe

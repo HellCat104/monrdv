@@ -54,6 +54,13 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   })
 
   if (error) {
+    // Dermatologie (v118) : une sortie sous zéro ne passe qu'avec la
+    // confirmation motivée du MÉDECIN. Le comptoir ne la force pas.
+    if (error.code === 'MRSTK') {
+      return NextResponse.json({
+        error: `${error.message} Prévenez le médecin : lui seul peut confirmer une sortie qui fait passer le stock sous zéro.`,
+      }, { status: 409 })
+    }
     if (tableStockAbsente(error)) {
       return NextResponse.json({ error: 'Le stock n’est pas encore activé.' }, { status: 503 })
     }

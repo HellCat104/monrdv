@@ -33,5 +33,6 @@ export default async function PageStock() {
   const specialites = specialitesDu(doctor)
   const dentaire = isDentalDoctor(specialites)
 
-  return <StockClient categories={categoriesStock(dentaire, isDermatoDoctor(specialites))} />
+  const dermato = isDermatoDoctor(specialites)
+  return <StockClient categories={categoriesStock(dentaire, dermato)} dermato={dermato} />
 }

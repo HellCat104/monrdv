@@ -6,6 +6,8 @@ import { createClient } from '@/lib/supabase/client'
 import { canAccess } from '@/lib/plan'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import RapportPlansTraitement from '@/components/dashboard/RapportPlansTraitement'
+import RentabiliteDermato from '@/components/dermato/RentabiliteDermato'
+import { specialitesDu, isDermatoDoctor } from '@/types'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import {
@@ -103,7 +105,8 @@ function ExportBtn({ label, disabled, onPick }: { label: string; disabled?: bool
   )
 }
 
-type Tab = 'activite' | 'compta'
+// « Rentabilité » : dermatologues seulement (phase 8).
+type Tab = 'activite' | 'compta' | 'rentabilite'
 
 // Versement encaissé sur un devis. Volontairement typé à plat ici : la page ne
 // se sert que de ces champs, et la jointure Supabase ne rend pas exactement la
@@ -124,6 +127,7 @@ export default function StatistiquesPage() {
   // pour atteindre l'autre.
   const [tab, setTab] = useState<Tab>('activite')
   const [doctorId, setDoctorId] = useState<string | null>(null)
+  const [dermato, setDermato] = useState(false)
   const [appts, setAppts] = useState<Appointment[]>([])
   // Versements encaissés sur les devis (v54) : SECONDE porte d'entrée de
   // l'argent du cabinet, à additionner aux encaissements de rendez-vous sans
@@ -268,7 +272,7 @@ export default function StatistiquesPage() {
     async function init() {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
-      const { data: doctor } = await supabase.from('doctors').select(`id, plan, ${COLONNES_EN_TETE}`).eq('email', user.email).single()
+      const { data: doctor } = await supabase.from('doctors').select(`id, plan, specialties, ${COLONNES_EN_TETE}`).eq('email', user.email).single()
       if (!doctor) return
       // Statistiques réservées au forfait Cabinet complet
       if (!canAccess(doctor.plan, 'stats')) { router.replace('/dashboard'); return }
@@ -281,6 +285,7 @@ export default function StatistiquesPage() {
         .then((d: { logoUrl?: string | null } | null) => setLogoUrl(d?.logoUrl ?? null))
         .catch((e) => console.error('[Statistiques] logo du cabinet illisible :', e))
       setInvoicing(canAccess(doctor.plan, 'invoicing'))
+      setDermato(isDermatoDoctor(specialitesDu(doctor as { specialty?: string | null; specialties?: string[] | null })))
       setDoctorId(doctor.id)
       await loadCharges(doctor.id)
       await loadAll(doctor.id, period)
@@ -718,6 +723,7 @@ export default function StatistiquesPage() {
         {([
           { id: 'activite' as Tab, label: 'Activité' },
           { id: 'compta' as Tab, label: 'Comptabilité' },
+          ...(dermato ? [{ id: 'rentabilite' as Tab, label: 'Rentabilité' }] : []),
         ]).map(({ id, label }) => (
           <button
             key={id}
@@ -731,7 +737,13 @@ export default function StatistiquesPage() {
         ))}
       </div>
 
-      {tab === 'activite' ? (
+      {tab === 'rentabilite' ? (
+        <RentabiliteDermato
+          debut={periodRange(period, getNowInMaroc()).start}
+          fin={periodRange(period, getNowInMaroc()).end}
+          libellePeriode={PERIOD_LABELS[period]}
+        />
+      ) : tab === 'activite' ? (
         <div className="space-y-6">
           <div className="grid gap-4 sm:grid-cols-3">
             <Card><CardContent className="p-5">
