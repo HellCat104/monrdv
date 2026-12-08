@@ -9,8 +9,8 @@ Fichier de suivi du chantier « module Dermatologie complet ». Mis à jour à l
 | 1 | Structure, ouverture de la branche, navigation, tableau de bord | Terminée, v111 passée, en ligne le 7 déc. 2026 (commit c3cb8cd) |
 | 2 | Dossier patient dermatologique | Validée et mise en ligne le 8 déc. 2026 (v112 passée) |
 | 3 | Consultation dermatologique | Validée et mise en ligne le 8 déc. 2026 (v113 passée) |
-| 4 | Cartographie corporelle et photographies | Développée et testée le 8 déc. 2026 — en attente de validation (v114 à passer, non mise en ligne) |
-| 5 | Pathologies, scores validés, prescription | — |
+| 4 | Cartographie corporelle et photographies | Validée et mise en ligne le 8 déc. 2026 (v114 passée, commit 76ed56f) |
+| 5 | Pathologies, scores validés, prescription | Validée et mise en ligne le 8 déc. 2026 (v115 donnée) |
 | 6 | Actes, protocoles et séances | — |
 | 7 | Biopsies et examens | — |
 | 8 | Stocks et finances | — |
@@ -273,6 +273,34 @@ Tables `lesions_cutanees` et `consentements_photo` (GRANT sans DELETE, RLS méde
 - Navigateur (aperçu fictif, supprimé) : 7 vues, ajout de lésion (L4), retirer / reprendre, galerie filtrée, flou, visionneuse, repères, enregistrement, comparaison ; dépôt d’une photo (lésion et zone pré-remplies) ; retrait du consentement puis consentement écrit avec formulaire joint ; retrait et remise d’une photo ; téléphone 375 px sans défilement horizontal, comparaison empilée ; écran du généraliste inchangé.
 - Non vérifié : parcours connecté réel (appareil photo d’un vrai téléphone, liens signés réels) — à faire sur le compte de test après la v114.
 
+## Phase 5 — Pathologies, scores validés et prescription (8 déc. 2026)
+
+Arbitrages d’Asmaa (8 déc. 2026) : **CIM-11 dès maintenant** (et non CIM-10) ; **DLQI saisi par son total** (questionnaire non reproduit) ; **plans de surveillance : outil vide**, le contenu est celui du médecin.
+
+| Section de la mission | Réalisation | Où |
+|---|---|---|
+| F. Modèles de pathologies | 14 trames livrées (acné, psoriasis, eczéma, dermatite atopique, rosacée, chute de cheveux, pelade, taches pigmentaires, grains de beauté, verrues, mycoses, urticaire, infections cutanées, lésion suspecte / cancer cutané) — **des questions, jamais des réponses** (vérifié par test). Le médecin personnalise ou crée les siennes dans Mes modèles (mécanisme des trames de la phase 3, réutilisé). | `TRAMES_DERMATO` |
+| F. Scores validés | PASI (Fredriksson 1978), surface atteinte, DLQI (total, classes Hongbo 2005), EASI (Hanifin 2001, poids selon l’âge, classes Leshem 2015), SCORAD (ETFAD 1993 ; SCORAD objectif séparé, classes Kunz 1997 / Oranje 2007), SALT (Olsen 2004, classes S0–S5), GEA (Dréno 2011). Méthode et référence affichées sous chaque score. **Un score incomplet n’a aucune valeur** ; une valeur hors échelle est écartée, jamais corrigée ; seuls les éléments saisis sont enregistrés, la valeur est recalculée. La trame choisie suggère ses scores (PASI pour le psoriasis…). | `lib/scores-dermato.ts`, `ScoresDermato` |
+| F. Évolution | Dossier patient : courbe par score, première et dernière mesure, écart en %, « PASI 50/75/90/100 atteint ». SCORAD complet et SCORAD objectif jamais mélangés. Aucune interprétation. | `EvolutionScores` |
+| F. Codage | CIM-11 MMS (OMS, version 2026-01, licence CC BY-ND 3.0 IGO, intitulés français non modifiés, mention de la source affichée) : extrait dermatologique de 1 124 codes. Recherche par code ou par intitulé sans accents ; plusieurs diagnostics, un principal ; diagnostic libre sans code possible. Dans la consultation (rubrique « Codage CIM-11 », au compte rendu) et dans les pathologies suivies (code facultatif). | `lib/cim11.ts`, `DiagnosticsCim`, `SynthesePathologie` (prop `codage`, gastro inchangée) |
+| G. Recherche de médicaments | Base marocaine réelle (cabdivin.com + med.ma, relevé du 08/12/2026, 13 179 présentations), **côté serveur uniquement** (route réservée aux médecins, 30 résultats au plus). Recherche par nom, DCI, laboratoire, dosage, forme. Statut affiché tel que publié par la source, avec sa date ; retirés et non commercialisés masqués par défaut, avertissement s’ils sont inclus. | `lib/medicaments.ts`, `/api/medicaments`, `RechercheMedicament` |
+| G. Prescription | Dans l’éditeur d’ordonnance existant (rien reconstruit), panneau réservé aux dermatologues : posologie, fréquence, instructions d’application, durée, quantité ; ligne composée de ce que le médecin saisit, rien d’ajouté ; « Ajouter à l’ordonnance » et favori (favoris et modèles d’ordonnance existants réutilisés). | `OrdonnanceEditor` (prop `rechercheMedicaments`) |
+| Aides à la surveillance | Mes modèles › Surveillance : plans du médecin (étapes et délais), créer, modifier, dupliquer, archiver. Aucun contenu fourni. Depuis le dossier : appliquer un plan à une date de début → aperçu, puis rappels de suivi existants (étapes de même date regroupées, étapes passées non programmées). | `lib/surveillance.ts`, `PlansSurveillance`, `SurveillancePatient` |
+
+Effet à connaître : un rappel de surveillance est un rappel de suivi ordinaire — à l’échéance, le patient reçoit la relance habituelle par e-mail (sans le motif).
+
+### Migration v115 (additive)
+
+Colonnes `diagnostics_cim` et `scores` sur `consultations` (listes de 20 au plus) ; `code_cim`, `libelle_cim`, `version_cim` sur `patient_pathologies` (tout ou rien, format CIM-11) ; table `plans_surveillance` (GRANT sans DELETE, RLS médecin, étapes validées en base) ; origine « surveillance » ajoutée aux rappels. Aucune donnée réécrite. Requête de vérification (5 / 3 / 3 / 3 / 1) et retour arrière en fin de fichier. Sans elle : la consultation garde ses rubriques actuelles et l’annonce ; Surveillance l’annonce.
+
+### Tests
+
+- 229 tests unitaires (dont 21 nouveaux : calculs PASI, EASI adulte/enfant, SCORAD et SCORAD objectif, SALT, DLQI, GEA, surface sur exemples chiffrés ; score incomplet sans valeur ; valeurs hors échelle écartées ; séries SCORAD séparées ; réponse PASI ; compte rendu ; extrait CIM-11 et format de tous les codes ; recherche CIM ; diagnostic principal ; statuts et recherche sur la base réelle ; ligne d’ordonnance ; route réservée aux médecins et outil réservé aux dermatologues ; regroupement des rappels ; validation des plans ; 14 pathologies en questions ; migration additive). Test existant de la phase 3 étendu aux colonnes v115.
+- v115 rejouée sur base jetable : 40 vérifications.
+- Types, compilation complète : réussis. La base des médicaments reste côté serveur (contrôlé dans les fichiers envoyés au navigateur) ; l’extrait CIM-11 est chargé à la demande (≈ 20 Ko compressé).
+- Navigateur (aperçu fictif, supprimé) : PASI complet = 30,4 et incomplet sans valeur ; codage CIM-11 (principal / secondaire) ; recherche de médicament, ligne composée, ajout et favori ; création d’un plan (6 semaines = 42 j) et erreurs ; application d’un plan (étapes passées signalées, rappel créé) ; évolution PASI −87,2 % → PASI 75 ; téléphone 375 px sans défilement horizontal ; bac à sable du généraliste inchangé.
+- Non vérifié : parcours connecté réel (recherche de médicaments authentifiée, rappels en base) — à faire sur le compte de test après la v115.
+
 ---
 
 ## Décisions architecturales
@@ -293,6 +321,7 @@ Réponses d’Asmaa aux questions G (7 déc. 2026) :
 - Phase 2 : voir sa section.
 - Phase 3 : voir sa section.
 - Phase 4 : voir sa section.
+- Phase 5 : voir sa section.
 
 ## Problèmes connus
 
@@ -301,7 +330,8 @@ Voir E.
 ## Tâches restantes
 
 - Ouvrir le Cabinet complet aux dermatologues concernés (administration).
-- Phase 4 : passer la v114, valider, mettre en ligne ; trancher la présence des photos dans l’export du dossier par le médecin.
+- Phase 4 : trancher la présence des photos dans l’export du dossier par le médecin.
+- Phase 5 : confirmer le passage de la v115 ; parcours connecté sur le compte de test. Le point 2 des décisions (CIM-10) est remplacé par la CIM-11 (arbitrage du 8 déc. 2026).
 - Existant hors périmètre : l’export des données du patient (droit d’accès) ne contient pas les consultations structurées, toutes branches ; reprise par `?id=` qui détache la consultation de son rendez-vous en gastro et chez le généraliste.
 - Faille 6 (quota) à planifier.
 - Phases 1 à 10 ; questions G en attente.

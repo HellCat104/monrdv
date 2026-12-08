@@ -10,6 +10,8 @@
 // posologie, un protocole ou un produit pré-rempli. Ce que prescrit un
 // dermatologue relève de lui.
 import type { RubriqueConsultation, TrameConsultation } from '@/lib/gastro'
+import { scoresDepuis, phraseScore, type TypeScore } from '@/lib/scores-dermato'
+import { diagnosticsDepuis, libelleDiagnostic } from '@/lib/cim11'
 
 /** Ranger les ordonnances types du dermatologue. L'ordre suit la fréquence
  *  des motifs de consultation, pas l'alphabet. */
@@ -198,8 +200,10 @@ export const RUBRIQUES_DERMATO: RubriqueConsultation[] = [
   { cle: 'effets_indesirables', label: 'Effets indésirables', lignes: 2, section: S_INTERRO },
 
   { cle: 'examen_cutane', label: 'Lésions', lignes: 1, section: S_EXAMEN, type: 'lesions' },
+  { cle: 'scores', label: 'Scores', lignes: 1, section: S_EXAMEN, type: 'scores', aide: 'PASI, EASI, SCORAD, SALT, DLQI, GEA, surface atteinte — calculés selon leur méthode publiée.' },
   { cle: 'examen_clinique', label: 'Observations libres', lignes: 3, section: S_EXAMEN, exemple: 'Ex : examen des phanères, des muqueuses, dermoscopie' },
 
+  { cle: 'diagnostics_cim', label: 'Codage CIM-11', lignes: 1, section: S_DIAG, type: 'diagnostics', aide: 'Facultatif. Le diagnostic rédigé reste ci-dessous ; le code le complète.' },
   { cle: 'diagnostic', label: 'Diagnostic principal', lignes: 1, section: S_DIAG },
   { cle: 'diagnostics_secondaires', label: 'Diagnostics secondaires', lignes: 2, section: S_DIAG },
   { cle: 'hypotheses', label: 'Hypothèses diagnostiques', lignes: 2, section: S_DIAG },
@@ -219,9 +223,17 @@ export const COLONNES_V113 = [
   'examen_cutane', 'diagnostics_secondaires', 'diagnostic_differentiel', 'actes',
 ]
 
+/** Les colonnes apportées par la v115 (phase 5) : codage et scores. */
+export const COLONNES_V115 = ['diagnostics_cim', 'scores']
+
+/** Les rubriques sans celles de la v115, sur une base qui ne l'a pas. */
+export function rubriquesSansV115(rubriques: RubriqueConsultation[] = RUBRIQUES_DERMATO): RubriqueConsultation[] {
+  return rubriques.filter((r) => !COLONNES_V115.includes(r.cle))
+}
+
 /** Les rubriques utilisables sur une base où la v113 n'est pas passée. */
 export function rubriquesSansV113(): RubriqueConsultation[] {
-  return RUBRIQUES_DERMATO.filter((r) => !COLONNES_V113.includes(r.cle))
+  return RUBRIQUES_DERMATO.filter((r) => !COLONNES_V113.includes(r.cle) && !COLONNES_V115.includes(r.cle))
 }
 
 /** Les rubriques de texte : celles qu'une trame peut remplir. */
@@ -297,6 +309,63 @@ export const TRAMES_DERMATO: TrameConsultation[] = [
     },
   },
   {
+    cle: 'dermatite_atopique', nom: 'Dermatite atopique — suivi',
+    champs: {
+      motif: 'Suivi de dermatite atopique',
+      evolution: 'Poussées depuis la dernière visite :\nIntensité ressentie (prurit, sommeil) :',
+      reponse_traitements: 'Dermocorticoïdes : quantité utilisée depuis la dernière visite :\nÉmollients, observance :\nTraitement systémique et tolérance :',
+      facteurs_declenchants: 'Facteurs d’aggravation repérés :',
+      examen_clinique: 'Topographie :\nSurinfection :\nXérose :',
+    },
+  },
+  {
+    cle: 'rosacee', nom: 'Rosacée',
+    champs: {
+      motif: 'Rosacée',
+      symptomes: 'Bouffées vasomotrices (flushs) :\nBrûlures, picotements :\nGêne oculaire :',
+      facteurs_declenchants: 'Chaleur, soleil, alcool, épices :\nCosmétiques, dermocorticoïdes appliqués :',
+      examen_clinique: 'Érythème permanent :\nTélangiectasies :\nPapulo-pustules :\nPhymatome :\nAtteinte oculaire :',
+    },
+  },
+  {
+    cle: 'pelade', nom: 'Pelade',
+    champs: {
+      motif: 'Pelade',
+      debut_troubles: 'Début de l’épisode actuel :\nÉpisodes antérieurs :',
+      antecedents: 'Maladies auto-immunes personnelles ou familiales :\nTerrain atopique :',
+      examen_clinique: 'Nombre et siège des plaques :\nCheveux en point d’exclamation :\nSourcils, cils, barbe, corps :\nOngles :\nTrichoscopie :',
+    },
+  },
+  {
+    cle: 'verrues', nom: 'Verrues',
+    champs: {
+      motif: 'Verrues',
+      debut_troubles: 'Ancienneté :',
+      reponse_traitements: 'Traitements déjà faits (kératolytiques, cryothérapie) et résultat :',
+      facteurs_declenchants: 'Piscine, sport, contact familial :\nImmunodépression :',
+      examen_clinique: 'Type (vulgaires, plantaires, planes) :\nNombre et localisations :\nAtteinte péri-unguéale :',
+    },
+  },
+  {
+    cle: 'infection_cutanee', nom: 'Infection cutanée',
+    champs: {
+      motif: 'Infection cutanée',
+      debut_troubles: 'Début :',
+      symptomes: 'Fièvre, frissons :\nDouleur :\nExtension depuis le début :',
+      facteurs_declenchants: 'Porte d’entrée (plaie, intertrigo, piqûre) :\nDiabète, immunodépression :\nCas dans l’entourage :',
+      examen_clinique: 'Aspect et étendue :\nAdénopathies, lymphangite :\nSignes de gravité :',
+    },
+  },
+  {
+    cle: 'cancer_cutane', nom: 'Lésion suspecte, cancer cutané',
+    champs: {
+      motif: 'Lésion cutanée suspecte',
+      evolution: 'Ancienneté :\nModification récente (taille, couleur, saignement, ulcération) :',
+      antecedents: 'Antécédents personnels de cancer cutané :\nAntécédents familiaux de mélanome :\nExposition solaire, phototype :\nImmunodépression :',
+      examen_clinique: 'Siège :\nTaille :\nAspect clinique :\nDermoscopie :\nAdénopathies :\nExamen du reste du tégument :',
+    },
+  },
+  {
     cle: 'pigmentation', nom: 'Taches pigmentaires, mélasma',
     champs: {
       motif: 'Taches pigmentaires',
@@ -305,6 +374,19 @@ export const TRAMES_DERMATO: TrameConsultation[] = [
     },
   },
 ]
+
+/** Les scores à proposer en premier pour une trame (simple suggestion : tous
+ *  restent disponibles). Chaque association suit l'usage du score publié :
+ *  PASI/surface/DLQI au psoriasis, SCORAD/EASI à la dermatite atopique, SALT
+ *  à la pelade, GEA à l'acné. */
+export const SCORES_PAR_TRAME: Record<string, TypeScore[]> = {
+  acne: ['gea'],
+  psoriasis: ['pasi', 'bsa', 'dlqi'],
+  eczema: ['scorad', 'easi'],
+  dermatite_atopique: ['scorad', 'easi', 'dlqi'],
+  pelade: ['salt'],
+  chute_cheveux: ['salt'],
+}
 
 /** Les trames proposées au médecin : les siennes d'abord, puis les trames
  *  livrées qu'il n'a pas personnalisées. Une trame personnalisée REMPLACE la
@@ -451,6 +533,16 @@ export function compteRenduDermato(
       if (r.type === 'choix') {
         const v = r.choix?.find((x) => x.valeur === texte(r.cle))
         if (v) lignes.push(v.libelle + '.')
+        continue
+      }
+      if (r.type === 'scores') {
+        for (const s of scoresDepuis(c[r.cle])) { const p = phraseScore(s); if (p) lignes.push(p + '.') }
+        continue
+      }
+      if (r.type === 'diagnostics') {
+        for (const x of diagnosticsDepuis(c[r.cle])) {
+          lignes.push(`${x.role === 'principal' ? 'Diagnostic principal codé' : 'Diagnostic secondaire codé'} : ${libelleDiagnostic(x)}${x.code ? ` (CIM-11${x.version ? ' ' + x.version : ''})` : ''}.`)
+        }
         continue
       }
       if (r.type === 'lesions') {

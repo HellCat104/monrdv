@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import {
-  RUBRIQUES_DERMATO, SECTIONS_CONSULTATION_DERMATO, COLONNES_V113, rubriquesSansV113, rubriquesDeTexte,
+  RUBRIQUES_DERMATO, SECTIONS_CONSULTATION_DERMATO, COLONNES_V113, COLONNES_V115, rubriquesSansV113, rubriquesDeTexte,
   TRAMES_DERMATO, tramesDuMedecin, CHAMPS_LESION, VOCABULAIRE_LESION, lesionRenseignee, lesionsDepuis,
   phraseLesion, compteRenduDermato, repriseDuDossierDermato,
 } from './dermato.js'
@@ -19,15 +19,19 @@ const AVANT_V113 = new Set([
   'arret_travail', 'dents', 'materiaux',
 ])
 
-test('chaque rubrique est une colonne existante ou apportée par la v113 — et la v113 les crée toutes', () => {
+test('chaque rubrique est une colonne existante ou apportée par la v113/v115 — et ces migrations les créent toutes', () => {
   // Copié dans .tests-tmp/lib/ pour s'exécuter : le dépôt est deux niveaux plus haut.
   const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
   const sql = readFileSync(join(racine, 'supabase', 'migration_v113_consultation_dermato.sql'), 'utf8')
   for (const r of RUBRIQUES_DERMATO) {
-    assert.ok(AVANT_V113.has(r.cle) || COLONNES_V113.includes(r.cle), `rubrique sans colonne : ${r.cle}`)
+    assert.ok(AVANT_V113.has(r.cle) || COLONNES_V113.includes(r.cle) || COLONNES_V115.includes(r.cle), `rubrique sans colonne : ${r.cle}`)
   }
   for (const c of COLONNES_V113) {
     assert.match(sql, new RegExp(`add column if not exists ${c}\\b`), `v113 ne crée pas ${c}`)
+  }
+  const sql115 = readFileSync(join(racine, 'supabase', 'migration_v115_pathologies_scores_surveillance.sql'), 'utf8')
+  for (const c of COLONNES_V115) {
+    assert.match(sql115, new RegExp(`add column if not exists ${c}\\b`), `v115 ne crée pas ${c}`)
   }
   assert.equal(new Set(RUBRIQUES_DERMATO.map((r) => r.cle)).size, RUBRIQUES_DERMATO.length, 'rubrique en double')
 })

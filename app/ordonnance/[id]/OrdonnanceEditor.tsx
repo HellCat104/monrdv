@@ -11,6 +11,7 @@ import type { Risque as RisqueAlerte } from '@/lib/anamnese'
 import { lignesEnTete, type PraticienEnTete } from '@/lib/document-entete'
 import type { InfosVersion } from '@/lib/ordonnance'
 import { estModifiable, peutCorriger, mentionImpression, motifValide, LIBELLES_STATUT, type StatutOrdonnance } from '@/lib/ordonnance-versions'
+import RechercheMedicament from '@/components/dermato/RechercheMedicament'
 
 /** Champs de l'en-tête commun (COLONNES_EN_TETE), plus l'identifiant pour
  *  l'enregistrement. `city` sert aussi à la ligne « Ville, le … ». */
@@ -67,6 +68,10 @@ interface Props {
   /** Statut et versions (v107). Absent ou null : ordonnance nouvelle, donc
    *  un brouillon d'une version. */
   infosVersion?: InfosVersion | null
+  /** Recherche dans la base marocaine des médicaments et composition de la
+   *  ligne (posologie, durée, quantité…). Branche dermatologie seulement
+   *  (phase 5) ; absent : l'éditeur d'origine, inchangé. */
+  rechercheMedicaments?: boolean
 }
 
 const SANS_VERSION: InfosVersion = {
@@ -89,7 +94,7 @@ const ECHEC_ENREGISTREMENT =
 export function OrdonnanceEditor({
   doctor, patient, appointmentId, appointmentDate, existingId, existingContent,
   favorites: initialFavorites, recentLines, backHref = '/appointments', logoUrl = null,
-  repriseDu = null, modeles = [], modelesDisponibles = false, alertes, infosVersion,
+  repriseDu = null, modeles = [], modelesDisponibles = false, alertes, infosVersion, rechercheMedicaments = false,
 }: Props) {
   const [infos, setInfos] = useState<InfosVersion>(infosVersion ?? SANS_VERSION)
   const modifiable = estModifiable(infos)
@@ -596,6 +601,7 @@ export function OrdonnanceEditor({
         {/* Panneau favoris + suggestions — masqué à l'impression */}
         {modifiable && (
         <aside className="w-72 shrink-0 space-y-4 print:hidden">
+          {rechercheMedicaments && <RechercheMedicament onInserer={insertLine} onFavori={addFavorite} />}
           {/* Les modèles du praticien. Ils AJOUTENT au texte plutôt que de
               l'écraser : on compose souvent une ordonnance de deux modèles, et
               perdre ce qu'on venait d'écrire serait pire que de retaper. */}

@@ -17,7 +17,7 @@ import { colonneAbsente, tableAbsente } from '@/lib/migrations'
 import ConsultationStructuree from '@/components/consultation/ConsultationStructuree'
 import { identifiantLesion, libelleZone } from '@/lib/cartographie'
 import {
-  RUBRIQUES_DERMATO, COLONNES_V113, rubriquesSansV113, tramesDuMedecin, repriseDuDossierDermato,
+  RUBRIQUES_DERMATO, COLONNES_V113, COLONNES_V115, rubriquesSansV113, rubriquesSansV115, tramesDuMedecin, repriseDuDossierDermato,
   type ModeleConsultation,
 } from '@/lib/dermato'
 
@@ -86,8 +86,10 @@ export default async function PageConsultationDermato({
 
   // La v113 est-elle passée ? Sans elle, on garde les rubriques que la base
   // connaît déjà, et on le dit — plutôt qu'un enregistrement qui échoue.
-  const [sonde, modeles, lesionsRes, photosRes] = await Promise.all([
+  const [sonde, sonde115, modeles, lesionsRes, photosRes] = await Promise.all([
     supabase.from('consultations').select(COLONNES_V113.join(', ')).limit(1),
+    // La v115 (codage CIM-11, scores) : même sonde, même repli.
+    supabase.from('consultations').select(COLONNES_V115.join(', ')).limit(1),
     supabase.from('consultation_modeles').select('id, nom, remplace, champs')
       .eq('doctor_id', doctor.id).eq('branche', 'dermatologie').is('archive_le', null)
       .order('nom'),
@@ -99,7 +101,8 @@ export default async function PageConsultationDermato({
       .eq('patient_id', patient.id).eq('categorie', 'photo_clinique').is('archive_le', null),
   ])
   const v113 = !colonneAbsente(sonde.error?.code) && !tableAbsente(sonde.error?.code)
-  const rubriques = v113 ? RUBRIQUES_DERMATO : rubriquesSansV113()
+  const v115 = !colonneAbsente(sonde115.error?.code) && !tableAbsente(sonde115.error?.code)
+  const rubriques = v113 ? (v115 ? RUBRIQUES_DERMATO : rubriquesSansV115()) : rubriquesSansV113()
   const trames = tramesDuMedecin(modeles.error ? [] : ((modeles.data ?? []) as ModeleConsultation[]))
 
   const reprise = repriseDuDossierDermato(patient as Record<string, unknown>)
@@ -147,7 +150,9 @@ export default async function PageConsultationDermato({
         retourCr="/dermato/consultation/cr"
         retour={retourSur(searchParams.back)}
         titre="Consultation dermatologique"
-        avertissement={v113 ? null : 'La description des lésions, le type de visite et plusieurs rubriques attendent une mise à jour de la base (v113). Le reste s’enregistre normalement.'}
+        avertissement={!v113
+          ? 'La description des lésions, le type de visite et plusieurs rubriques attendent une mise à jour de la base (v113). Le reste s’enregistre normalement.'
+          : !v115 ? 'Le codage CIM-11 et les scores attendent une mise à jour de la base (v115). Le reste s’enregistre normalement.' : null}
         adresseConsultation={`/dermato/consultation/${patient.id}`}
         liensDocuments={liensDocuments}
         enTete={enTete}

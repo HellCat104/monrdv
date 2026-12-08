@@ -30,8 +30,9 @@ export interface RubriqueConsultation {
   /** Le titre du bloc où ranger la rubrique (« Interrogatoire »…). */
   section?: string
   /** 'choix' : boutons à valeur unique ; 'lesions' : la liste des lésions
-   *  décrites (colonne jsonb). Absent = zone de texte. */
-  type?: 'texte' | 'choix' | 'lesions'
+   *  décrites (colonne jsonb) ; 'diagnostics' : diagnostics codés CIM-11 ;
+   *  'scores' : scores validés (jsonb, v115). Absent = zone de texte. */
+  type?: 'texte' | 'choix' | 'lesions' | 'diagnostics' | 'scores'
   choix?: { valeur: string; libelle: string }[]
   /** Un exemple gris dans la zone vide — jamais une valeur enregistrée. */
   exemple?: string

@@ -7,7 +7,7 @@ import { getOrdonnanceAReprendre, getRecentPrescriptionLines } from '@/lib/ordon
 import { getCabinetLogoUrl } from '@/lib/cabinet-logo-server'
 import { COLONNES_EN_TETE } from '@/lib/document-entete'
 import { OrdonnanceEditor } from '../../[id]/OrdonnanceEditor'
-import { specialitesDu } from '@/types'
+import { specialitesDu, isDermatoDoctor } from '@/types'
 import { chargerModeles, aDesModeles } from '@/lib/ordonnance'
 import { risquesActifs, aVerifier, anamneseRemplie, anamneseAncienne } from '@/lib/anamnese'
 import { format } from 'date-fns'
@@ -72,6 +72,7 @@ export default async function OrdonnancePatientPage({ params, searchParams }: Pr
     <OrdonnanceEditor
       modeles={modeles}
       modelesDisponibles={aDesModeles(specialites)}
+      rechercheMedicaments={isDermatoDoctor(specialites)}
       doctor={doctor}
       patient={patient}
       appointmentId={null}

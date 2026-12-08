@@ -23,7 +23,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { formatDateFr } from '@/lib/utils'
-import { Activity, Plus, Save, Trash2, Pencil } from 'lucide-react'
+import { Activity, Plus, Save, Trash2, Pencil, X } from 'lucide-react'
+import { RechercheCim } from '@/components/dermato/DiagnosticsCim'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Fiche = Record<string, any>
@@ -37,7 +38,7 @@ const STATUTS: { cle: string; label: string; couleur: string }[] = [
 ]
 
 export default function SynthesePathologie({
-  patientId, doctorId, actes, textes,
+  patientId, doctorId, actes, textes, codage = false,
 }: {
   patientId: string
   doctorId: string
@@ -47,6 +48,9 @@ export default function SynthesePathologie({
   /** Dates des actes déjà chargés par le dossier : on compte, on ne requête
    *  pas une seconde fois. */
   actes: { consultations: string[]; endoscopies: { jour: string; titre: string }[] }
+  /** Le code CIM-11 de la pathologie (dermatologie, v115). Absent : la fiche
+   *  d'origine, sans code. */
+  codage?: boolean
 }) {
   const supabase = createClient()
   const [fiches, setFiches] = useState<Fiche[]>([])
@@ -111,6 +115,25 @@ export default function SynthesePathologie({
             </div>
           </div>
 
+          {codage && (
+            <div className="space-y-1">
+              <Label className="text-[11px] text-gray-400">Code CIM-11 (facultatif)</Label>
+              {edite.code_cim ? (
+                <p className="text-sm bg-gray-50 rounded-lg px-2.5 py-1.5 flex items-center gap-2">
+                  <span className="flex-1"><span className="font-mono text-xs text-primary-700 mr-1.5">{edite.code_cim}</span>{edite.libelle_cim}</span>
+                  <button type="button" title="Retirer le code" className="text-gray-300 hover:text-red-500"
+                    onClick={() => setEdite({ ...edite, code_cim: null, libelle_cim: null, version_cim: null })}><X className="h-4 w-4" /></button>
+                </p>
+              ) : (
+                <RechercheCim onChoisir={(e, version) => setEdite({
+                  ...edite, code_cim: e.code, libelle_cim: e.titre, version_cim: version,
+                  // Le libellé du médecin reste le sien ; vide, il prend l'intitulé.
+                  libelle: String(edite.libelle ?? '').trim() ? edite.libelle : e.titre.slice(0, 120),
+                })} />
+              )}
+            </div>
+          )}
+
           <div className="space-y-1">
             <Label className="text-[11px] text-gray-400">Où en est-on</Label>
             <div className="flex flex-wrap gap-1.5">
@@ -154,6 +177,7 @@ export default function SynthesePathologie({
               <div key={f.id} className="border border-gray-100 rounded-lg p-3">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-medium text-gray-900 text-sm">{f.libelle}</span>
+                  {f.code_cim && <span className="text-[10px] font-mono text-primary-700 bg-primary-50 rounded px-1.5 py-0.5" title={`${f.libelle_cim ?? ''} — CIM-11${f.version_cim ? ' ' + f.version_cim : ''}`}>{f.code_cim}</span>}
                   {st && <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${st.couleur}`}>{st.label}</span>}
                   <span className="ml-auto flex items-center gap-1.5">
                     <button onClick={() => setEdite(f)} className="text-gray-400 hover:text-primary-600"><Pencil className="h-3.5 w-3.5" /></button>

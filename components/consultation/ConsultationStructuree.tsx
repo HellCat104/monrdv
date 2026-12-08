@@ -37,8 +37,12 @@ import { FDI_UPPER, FDI_LOWER, FDI_UPPER_LAIT, FDI_LOWER_LAIT } from '@/lib/dent
 // codes de PostgREST changent de version en version, et trois copies de la
 // liste, c'est deux qui finissent périmées.
 import { colonneAbsente, tableAbsente } from '@/lib/migrations'
-import { lesionsDepuis, lesionRenseignee, type Lesion } from '@/lib/dermato'
+import { lesionsDepuis, lesionRenseignee, SCORES_PAR_TRAME, type Lesion } from '@/lib/dermato'
 import ExamenLesions from '@/components/dermato/ExamenLesions'
+import DiagnosticsCim from '@/components/dermato/DiagnosticsCim'
+import ScoresDermato from '@/components/dermato/ScoresDermato'
+import { diagnosticsDepuis, type DiagnosticCode } from '@/lib/cim11'
+import { scoresDepuis, type ScoreSaisi } from '@/lib/scores-dermato'
 
 interface PatientLite { id: string; first_name: string; last_name: string; age?: number | null }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -126,7 +130,7 @@ export default function ConsultationStructuree({
   const [champs, setChamps] = useState<Record<string, string>>(() => {
     const depart: Record<string, string> = {}
     for (const r of rubriques) {
-      if (r.type === 'lesions') continue
+      if (r.type === 'lesions' || r.type === 'diagnostics' || r.type === 'scores') continue
       depart[r.cle] = existant?.[r.cle] ?? ''
     }
     // Une consultation neuve part du dossier. Une consultation reprise garde
@@ -142,6 +146,11 @@ export default function ConsultationStructuree({
   /** Les lésions décrites (dermatologie) : une LISTE, pas un texte. */
   const rubriqueLesions = rubriques.find((r) => r.type === 'lesions') ?? null
   const [lesions, setLesions] = useState<Lesion[]>(() => (rubriqueLesions ? lesionsDepuis(existant?.[rubriqueLesions.cle]) : []))
+  /** Les diagnostics codés et les scores (dermatologie, v115) : des LISTES. */
+  const rubriqueDiagnostics = rubriques.find((r) => r.type === 'diagnostics') ?? null
+  const [diagnostics, setDiagnostics] = useState<DiagnosticCode[]>(() => (rubriqueDiagnostics ? diagnosticsDepuis(existant?.[rubriqueDiagnostics.cle]) : []))
+  const rubriqueScores = rubriques.find((r) => r.type === 'scores') ?? null
+  const [scores, setScores] = useState<ScoreSaisi[]>(() => (rubriqueScores ? scoresDepuis(existant?.[rubriqueScores.cle]) : []))
   const [enCours, setEnCours] = useState(false)
   const [enregistre, setEnregistre] = useState(false)
   const [erreur, setErreur] = useState('')
@@ -248,6 +257,13 @@ export default function ConsultationStructuree({
         base[r.cle] = decrites.length ? decrites : null
         continue
       }
+      if (r.type === 'diagnostics') { base[r.cle] = diagnostics.length ? diagnostics : null; continue }
+      // Un score sans aucune case remplie n'est pas un score.
+      if (r.type === 'scores') {
+        const remplis = scores.filter((x) => Object.keys(x.donnees).length > 0)
+        base[r.cle] = remplis.length ? remplis : null
+        continue
+      }
       base[r.cle] = (champs[r.cle] ?? '').trim() || null
     }
     // Colonnes dentaires : écrites SEULEMENT en dentisterie. Les envoyer
@@ -286,7 +302,10 @@ export default function ConsultationStructuree({
       // On ne dit « abandonné » que pour ce qui avait été écrit : une rubrique
       // laissée vide n'a rien perdu.
       setAbandonnees(colonnesFacultatives.filter((c) =>
-        c === rubriqueLesions?.cle ? lesions.some(lesionRenseignee) : (champs[c] ?? '').trim()))
+        c === rubriqueLesions?.cle ? lesions.some(lesionRenseignee)
+          : c === rubriqueDiagnostics?.cle ? diagnostics.length > 0
+          : c === rubriqueScores?.cle ? scores.some((x) => Object.keys(x.donnees).length > 0)
+          : (champs[c] ?? '').trim()))
       return idFinal
     }
   }
@@ -342,6 +361,24 @@ export default function ConsultationStructuree({
         <div key={r.cle} className="space-y-1">
           <Label className="text-[11px] text-gray-400">{r.label}</Label>
           <ExamenLesions lesions={lesions} onChange={setLesions} />
+        </div>
+      )
+    }
+    if (r.type === 'diagnostics') {
+      return (
+        <div key={r.cle} className="space-y-1">
+          <Label className="text-[11px] text-gray-400">{r.label}</Label>
+          <DiagnosticsCim valeur={diagnostics} onChange={setDiagnostics} />
+          {r.aide && <p className="text-[11px] text-gray-400">{r.aide}</p>}
+        </div>
+      )
+    }
+    if (r.type === 'scores') {
+      return (
+        <div key={r.cle} className="space-y-1">
+          <Label className="text-[11px] text-gray-400">{r.label}</Label>
+          <ScoresDermato valeur={scores} onChange={setScores} suggeres={trameActive ? SCORES_PAR_TRAME[trameActive] ?? [] : []} />
+          {r.aide && <p className="text-[11px] text-gray-400">{r.aide}</p>}
         </div>
       )
     }

@@ -34,6 +34,8 @@ import BlocGeneraliste from '@/components/dashboard/BlocGeneraliste'
 import SuiviPoids from '@/components/gastro/SuiviPoids'
 import SynthesePathologie from '@/components/gastro/SynthesePathologie'
 import SyntheseDermato from '@/components/dermato/SyntheseDermato'
+import EvolutionScores from '@/components/dermato/EvolutionScores'
+import SurveillancePatient from '@/components/dermato/SurveillancePatient'
 import { PHOTOTYPES, phototypeDepuisSaisie, libellePhototype, syntheseDermato, tranche, TRANCHE_HISTORIQUE } from '@/lib/dermato'
 import FeuilleSoinsCard from '@/components/dashboard/FeuilleSoinsCard'
 import RegistreActes from '@/components/dentaire/RegistreActes'
@@ -1562,7 +1564,13 @@ export default function PatientDossier({
                     vide: 'Aucune pathologie suivie. Utile sur un psoriasis, une dermatite atopique, une acné sous traitement : depuis quand, sous quoi, où en est-on.',
                     endoscopies: false,
                   }}
+                  codage
                 />
+                {/* Phase 5 : l'évolution des scores saisis en consultation, et
+                    les plans de surveillance du médecin appliqués au patient. */}
+                <EvolutionScores patientId={patient.id} />
+                <SurveillancePatient patientId={patient.id} doctorId={doctorId} aujourdhui={todayStr}
+                  onCrees={(r) => setRecalls((prev) => [...prev, ...(r as unknown as Recall[])].sort((a, b) => a.due_date.localeCompare(b.due_date)))} />
               </>
             )}
 

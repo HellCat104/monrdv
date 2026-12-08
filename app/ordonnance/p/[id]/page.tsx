@@ -8,7 +8,7 @@ import { canAccess } from '@/lib/plan'
 import { getCabinetLogoUrl } from '@/lib/cabinet-logo-server'
 import { COLONNES_EN_TETE } from '@/lib/document-entete'
 import { chargerModeles, aDesModeles } from '@/lib/ordonnance'
-import { specialitesDu } from '@/types'
+import { specialitesDu, isDermatoDoctor } from '@/types'
 import { risquesActifs, aVerifier, anamneseRemplie, anamneseAncienne } from '@/lib/anamnese'
 
 export const dynamic = 'force-dynamic'
@@ -78,6 +78,7 @@ export default async function OrdonnanceByIdPage({ params, searchParams }: { par
       logoUrl={logoUrl}
       modeles={modeles}
       modelesDisponibles={aDesModeles(specialites)}
+      rechercheMedicaments={isDermatoDoctor(specialites)}
       alertes={{
         risques: risquesActifs({ anamnese: anam?.anamnese, allergies: patient.allergies }),
         verifier: aVerifier(anam?.anamnese),

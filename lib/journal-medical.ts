@@ -342,6 +342,12 @@ const CHAMPS: Record<string, string> = {
   reponse_traitements: 'Réponse aux traitements',
   effets_indesirables: 'Effets indésirables',
   examen_cutane: 'Examen cutané (lésions)',
+  // v115 (phase 5 dermatologie)
+  diagnostics_cim: 'Diagnostics codés (CIM-11)',
+  scores: 'Scores',
+  code_cim: 'Code CIM-11',
+  libelle_cim: 'Intitulé CIM-11',
+  version_cim: 'Version de la CIM',
   diagnostics_secondaires: 'Diagnostics secondaires',
   diagnostic_differentiel: 'Diagnostic différentiel',
   actes: 'Actes',

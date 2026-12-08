@@ -15,6 +15,7 @@ import { Label } from '@/components/ui/label'
 import { Plus, Trash2, Copy, Archive, Save, Pill, ClipboardList } from 'lucide-react'
 import type { LigneOrdonnance, HoraireePreparation } from '@/types'
 import ModelesConsultation from '@/components/dermato/ModelesConsultation'
+import PlansSurveillance from '@/components/dermato/PlansSurveillance'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Modele = Record<string, any>
@@ -35,7 +36,12 @@ export default function ModelesClient({
   consultations?: boolean
 }) {
   const supabase = createClient()
-  const [onglet, setOnglet] = useState<'ordonnances' | 'preparations' | 'consultations'>('ordonnances')
+  const [onglet, setOnglet] = useState<'ordonnances' | 'preparations' | 'consultations' | 'surveillance'>('ordonnances')
+  // « ?onglet=surveillance » : venu du dossier patient, sans plan encore. Lu
+  // après le premier rendu, pour que serveur et navigateur affichent la même chose.
+  useEffect(() => {
+    if (consultations && new URLSearchParams(window.location.search).get('onglet') === 'surveillance') setOnglet('surveillance')
+  }, [consultations])
   const [ordos, setOrdos] = useState<Modele[]>([])
   const [preps, setPreps] = useState<Modele[]>([])
   const [edite, setEdite] = useState<Modele | null>(null)
@@ -104,17 +110,17 @@ export default function ModelesClient({
           {/* Un seul type de modèle : pas de sélecteur à un bouton. */}
           {(preparations || consultations) && (
             <div className="inline-flex rounded-lg border border-gray-200 p-0.5">
-              {([['ordonnances', 'Ordonnances'], ...(preparations ? [['preparations', 'Préparations']] : []), ...(consultations ? [['consultations', 'Consultations']] : [])] as ['ordonnances' | 'preparations' | 'consultations', string][]).map(([c, l]) => (
+              {([['ordonnances', 'Ordonnances'], ...(preparations ? [['preparations', 'Préparations']] : []), ...(consultations ? [['consultations', 'Consultations'], ['surveillance', 'Surveillance']] : [])] as ['ordonnances' | 'preparations' | 'consultations' | 'surveillance', string][]).map(([c, l]) => (
                 <button key={c} onClick={() => { setOnglet(c); setEdite(null) }}
                   className={`px-3 py-1 text-xs font-medium rounded-md transition ${onglet === c ? 'bg-primary-500 text-white' : 'text-gray-500 hover:bg-gray-50'}`}>{l}</button>
               ))}
             </div>
           )}
-          {onglet !== 'consultations' && <Button size="sm" onClick={nouveau}><Plus className="h-4 w-4 mr-1.5" /> Nouveau</Button>}
+          {onglet !== 'consultations' && onglet !== 'surveillance' && <Button size="sm" onClick={nouveau}><Plus className="h-4 w-4 mr-1.5" /> Nouveau</Button>}
         </div>
       </div>
 
-      {onglet === 'consultations' ? <ModelesConsultation doctorId={doctorId} /> : <>
+      {onglet === 'surveillance' ? <PlansSurveillance doctorId={doctorId} /> : onglet === 'consultations' ? <ModelesConsultation doctorId={doctorId} /> : <>
       {erreur && <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">{erreur}</p>}
 
       {edite && (
