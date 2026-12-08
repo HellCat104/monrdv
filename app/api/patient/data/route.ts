@@ -38,15 +38,24 @@ export async function GET() {
   // les antécédents familiaux, les données d'organisme — n'étaient pas
   // remises au patient qui demandait son dossier. Toute colonne ajoutée à
   // `patients` doit arriver ici le même jour.
-  const { data: patients } = await adminDb
-    .from('patients')
-    .select(`id, first_name, last_name, phone, email, is_child, created_at,
+  const colonnesFiche = `id, first_name, last_name, phone, email, is_child, created_at,
              birth_date, age, sex, blood_group, cin, mutuelle, address, notes,
              allergies, chronic_conditions, current_treatments, surgeries,
              vaccines, vaccinations, milestones, gestational_age_weeks,
              parent1_name, parent2_name, parent1_phone, parent2_phone,
-             anamnese, anamnese_maj, conditions, family_history, insurer_data`)
-    .eq('user_id', user.id)
+             anamnese, anamnese_maj, conditions, family_history, insurer_data`
+  // Dermatologie (v112). Tant que la migration n'est pas passée, demander
+  // ces colonnes ferait échouer TOUTE la lecture — et le patient recevrait un
+  // dossier vide. On les demande, et on se replie sans elles si la base ne
+  // les connaît pas encore.
+  const colonnesDermato = ', phototype, antecedents_dermato, traitements_anterieurs'
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  type Lecture = { data: any[] | null; error: { code?: string } | null }
+  let lecture: Lecture = await adminDb.from('patients').select(colonnesFiche + colonnesDermato).eq('user_id', user.id) as unknown as Lecture
+  if (lecture.error && (lecture.error.code === '42703' || lecture.error.code === 'PGRST204')) {
+    lecture = await adminDb.from('patients').select(colonnesFiche).eq('user_id', user.id) as unknown as Lecture
+  }
+  const patients = lecture.data
 
   const patientIds = (patients ?? []).map((p: any) => p.id)
 
@@ -269,6 +278,19 @@ export async function DELETE() {
     const marqueurPose = !errMarqueur
     if (errMarqueur) {
       console.warn('[effacement] marqueur efface_le absent (migration v91 non passée) :', errMarqueur.message)
+    }
+
+    // Le terrain dermatologique (v112), à part pour la même raison : sans la
+    // migration, ces colonnes n'existent pas et rien n'est à effacer. Avec
+    // elle, un échec ici laisserait des données de santé : on le signale.
+    const { error: errDermato } = await adminDb.from('patients')
+      .update({ phototype: null, antecedents_dermato: null, traitements_anterieurs: null })
+      .in('id', patientIds)
+    if (errDermato && errDermato.code !== '42703' && errDermato.code !== 'PGRST204') {
+      console.error('[effacement] terrain dermatologique :', errDermato.message)
+      return NextResponse.json({
+        error: 'La suppression n\'a pas pu aboutir entièrement. Contactez le cabinet.',
+      }, { status: 500 })
     }
 
     // ── LA PURGE DU DOSSIER MÉDICAL ───────────────────────────────────────

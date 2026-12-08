@@ -37,10 +37,13 @@ const STATUTS: { cle: string; label: string; couleur: string }[] = [
 ]
 
 export default function SynthesePathologie({
-  patientId, doctorId, actes,
+  patientId, doctorId, actes, textes,
 }: {
   patientId: string
   doctorId: string
+  /** Les mots de la spécialité qui réutilise la fiche (dermatologie). Absent :
+   *  ceux de la gastro, inchangés. Sans endoscopies, le comptage ne les cite pas. */
+  textes?: { exemple: string; vide: string; endoscopies: boolean }
   /** Dates des actes déjà chargés par le dossier : on compte, on ne requête
    *  pas une seconde fois. */
   actes: { consultations: string[]; endoscopies: { jour: string; titre: string }[] }
@@ -98,7 +101,7 @@ export default function SynthesePathologie({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div className="space-y-1">
               <Label className="text-[11px] text-gray-400">Pathologie</Label>
-              <Input value={edite.libelle ?? ''} placeholder="Ex : maladie de Crohn iléo-colique" className="h-9"
+              <Input value={edite.libelle ?? ''} placeholder={textes?.exemple ?? "Ex : maladie de Crohn iléo-colique"} className="h-9"
                 onChange={(e) => setEdite({ ...edite, libelle: e.target.value })} />
             </div>
             <div className="space-y-1">
@@ -136,7 +139,7 @@ export default function SynthesePathologie({
 
       {fiches.length === 0 && !edite ? (
         <p className="text-xs text-gray-400 italic">
-          Aucune pathologie suivie. Utile sur un Crohn, une cirrhose, une hépatite : trois faits en haut du dossier plutôt que quinze lignes à relire.
+          {textes?.vide ?? "Aucune pathologie suivie. Utile sur un Crohn, une cirrhose, une hépatite : trois faits en haut du dossier plutôt que quinze lignes à relire."}
         </p>
       ) : (
         <div className="space-y-2">
@@ -165,8 +168,9 @@ export default function SynthesePathologie({
 
                 {/* Les faits comptés, dits comme tels. */}
                 <p className="text-[11px] text-gray-400 mt-1">
-                  {nbCons} consultation{nbCons > 1 ? 's' : ''} · {endos.length} endoscopie{endos.length > 1 ? 's' : ''}
-                  {derniere && ` · dernière : ${derniere.titre} du ${formatDateFr(derniere.jour)}`}
+                  {nbCons} consultation{nbCons > 1 ? 's' : ''}
+                  {textes?.endoscopies !== false && <> · {endos.length} endoscopie{endos.length > 1 ? 's' : ''}</>}
+                  {textes?.endoscopies !== false && derniere && ` · dernière : ${derniere.titre} du ${formatDateFr(derniere.jour)}`}
                 </p>
 
                 {f.evolution && (

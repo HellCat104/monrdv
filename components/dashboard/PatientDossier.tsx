@@ -30,6 +30,8 @@ import PanneauContexteDent from '@/components/dentaire/PanneauContexteDent'
 import BlocGeneraliste from '@/components/dashboard/BlocGeneraliste'
 import SuiviPoids from '@/components/gastro/SuiviPoids'
 import SynthesePathologie from '@/components/gastro/SynthesePathologie'
+import SyntheseDermato from '@/components/dermato/SyntheseDermato'
+import { PHOTOTYPES, phototypeDepuisSaisie, libellePhototype, syntheseDermato, tranche, TRANCHE_HISTORIQUE } from '@/lib/dermato'
 import FeuilleSoinsCard from '@/components/dashboard/FeuilleSoinsCard'
 import RegistreActes from '@/components/dentaire/RegistreActes'
 import type { ChangementSchema } from '@/lib/actes-patient'
@@ -51,12 +53,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { getInitials, formatDateFr, formatDateShort, formatDateTimeFr, getNowInMaroc, ageFromBirthDate, formatAge, isValidPhoneMaroc } from '@/lib/utils'
 import { withConsultationSummary } from '@/lib/consultation-summary'
 import { construireChronologie, type Evenement } from '@/lib/chronologie'
-import { BLOOD_GROUPS, MUTUELLES_MAROC, PAYMENT_METHOD_LABELS, RECALL_OUVERTS, isGeneralDoctor, isGastroDoctor, isPediatricDoctor, isPsychiatricDoctor, PSY_NOTE_TEMPLATE, CATEGORIES_DOCUMENT, type CategorieDocument,
+import { BLOOD_GROUPS, MUTUELLES_MAROC, PAYMENT_METHOD_LABELS, RECALL_OUVERTS, isGeneralDoctor, isGastroDoctor, isDermatoDoctor, isPediatricDoctor, isPsychiatricDoctor, PSY_NOTE_TEMPLATE, CATEGORIES_DOCUMENT, type CategorieDocument,
   type PaymentMethod,
   type Patient, type Appointment, type AppointmentStatus, type AppointmentAttendance, type ConsultationNote, type Prescription, type Recall, type PatientDocument, type VitalSign, type VitalDef, type SessionPackage } from '@/types'
 import { ArrowLeft, Phone, Mail, MapPin, CreditCard, ShieldCheck, Save, Check, Plus, X, BellRing,
   Pill, FileText, Paperclip, Download, Trash2, Activity, HeartPulse, Printer, RefreshCw, Calendar, Users, Ticket,
-  Pencil, Wallet, AlertTriangle, History, UserRound, FileSignature, ChevronDown, Syringe, FlaskConical, ScrollText } from 'lucide-react'
+  Pencil, Wallet, AlertTriangle, History, UserRound, FileSignature, ChevronDown, Syringe, FlaskConical, ScrollText, Sun } from 'lucide-react'
 import HistoriqueModifications from '@/components/dashboard/HistoriqueModifications'
 import DemandeMotif from '@/components/shared/DemandeMotif'
 import {
@@ -220,6 +222,17 @@ export default function PatientDossier({
   // père — et en gastro-entérologie, c'est cette ligne qui avance la première
   // coloscopie de dix ans.
   const [editFamily, setEditFamily] = useState((patient as { family_history?: string | null }).family_history ?? '')
+  // DERMATOLOGIE (v112) : phototype, antécédents cutanés et traitements déjà
+  // essayés. Même test que plus haut : la clé n'existe sur la fiche lue que
+  // si la migration est passée — sinon on n'offre pas une saisie perdue.
+  const dermatoDisponible = (patient as { phototype?: unknown }).phototype !== undefined
+  const [editPhototype, setEditPhototype] = useState(String((patient as { phototype?: number | null }).phototype ?? ''))
+  const [editAntDermato, setEditAntDermato] = useState((patient as { antecedents_dermato?: string | null }).antecedents_dermato ?? '')
+  const [editTraitAnt, setEditTraitAnt] = useState((patient as { traitements_anterieurs?: string | null }).traitements_anterieurs ?? '')
+  // L'historique long se déroule par tranches (dermatologie) : on montre ce
+  // qu'on lit, pas trois ans de rendez-vous d'un coup.
+  const [rdvVisibles, setRdvVisibles] = useState(TRANCHE_HISTORIQUE)
+  const [chronoVisibles, setChronoVisibles] = useState(3 * TRANCHE_HISTORIQUE)
   const [editSurgeries, setEditSurgeries] = useState(patient.surgeries ?? '')
   const [editTreatments, setEditTreatments] = useState(patient.current_treatments ?? '')
   const [editVaccinations, setEditVaccinations] = useState(patient.vaccinations ?? '')
@@ -322,7 +335,7 @@ export default function PatientDossier({
     // Le généraliste en fait partie depuis la v96 : sans lui, sa chronologie
     // s'affichait sans ses propres consultations, ce qui est pire que pas de
     // chronologie du tout.
-    if (isGastroDoctor(specialties) || isDentalDoctor(specialties) || isGeneralDoctor(specialties)) {
+    if (isGastroDoctor(specialties) || isDentalDoctor(specialties) || isGeneralDoctor(specialties) || isDermatoDoctor(specialties)) {
       const [consRes, endoRes] = await Promise.all([
         supabase.from('consultations').select('id, date_consultation, motif, statut').eq('patient_id', patient.id),
         supabase.from('endoscopies').select('id, date_examen, type_examen, conclusion, statut').eq('patient_id', patient.id),
@@ -495,6 +508,13 @@ export default function PatientDossier({
       // inconnue ferait échouer TOUT l'enregistrement — allergies et
       // antécédents compris — et la perte serait silencieuse pour le médecin.
       ...(etiquettesDisponibles ? { conditions: etiquettes } : {}),
+      // Dermatologie (v112) : seulement chez le dermatologue, et seulement si
+      // les colonnes existent — même raison que les étiquettes.
+      ...(dermatoDisponible && isDermatoDoctor(specialties) ? {
+        phototype: phototypeDepuisSaisie(editPhototype),
+        antecedents_dermato: editAntDermato.trim() || null,
+        traitements_anterieurs: editTraitAnt.trim() || null,
+      } : {}),
     }
     // Une allergie, un antécédent, un traitement qu'on EFFACE ou qu'on
     // réécrit : le journal garde l'ancienne valeur, mais seul le praticien
@@ -524,10 +544,13 @@ export default function PatientDossier({
       delete sansRecentes.family_history
       delete sansRecentes.emergency_contact
       delete sansRecentes.emergency_phone
+      delete sansRecentes.phototype
+      delete sansRecentes.antecedents_dermato
+      delete sansRecentes.traitements_anterieurs
       const retry = await avecMotif(supabase.from('patients').update(sansRecentes).eq('id', patient.id))
       error = retry.error
       if (!error) {
-        alert("Fiche enregistrée, sauf les étiquettes de pathologie, les informations d'assuré, les antécédents familiaux et le contact d'urgence : une migration n'est pas encore passée sur cette base.")
+        alert(`Fiche enregistrée, sauf les étiquettes de pathologie, les informations d'assuré, les antécédents familiaux${isDermatoDoctor(specialties) ? ', les informations dermatologiques' : ''} et le contact d'urgence : une migration n'est pas encore passée sur cette base.`)
       }
     }
     setSaving(false)
@@ -849,6 +872,7 @@ export default function PatientDossier({
   const estPediatre = isPediatricDoctor(specialties)
   const estGastro = isGastroDoctor(specialties)
   const estGeneraliste = isGeneralDoctor(specialties)
+  const estDermato = isDermatoDoctor(specialties)
 
   // La chronologie ne coûte aucune requête : elle remet en ordre ce que le
   // dossier a déjà chargé pour ses autres onglets.
@@ -863,7 +887,9 @@ export default function PatientDossier({
   // documents, constantes et rappels sont déjà chargés pour les autres
   // onglets. Les consultations structurées et les endoscopies, que le
   // généraliste n'a pas, arrivent simplement vides.
-  const avecChronologie = estGastro || estDentiste || estGeneraliste
+  // La dermatologie aussi : un psoriasis, une acné sous isotrétinoïne, un
+  // suivi de nævus se relisent dans l'ordre, traitement après traitement.
+  const avecChronologie = estGastro || estDentiste || estGeneraliste || estDermato
   const chronologie = avecChronologie
     ? construireChronologie({
         notes: consultNotes, prescriptions, certificates,
@@ -918,6 +944,14 @@ export default function PatientDossier({
   /** Où revenir après avoir établi un document : ici, l'onglet d'où l'on part. */
   const retourIci = encodeURIComponent(`/patients/${patient.id}`)
   const { visibles: docsVisibles, retires: docsRetires } = separerDocuments(documents)
+  // Dermatologie : les repères du dossier, comptés sur ce qui est déjà
+  // chargé — aucune requête de plus.
+  const syntheseDuDossier = estDermato
+    ? syntheseDermato({
+        aujourdhui: todayStr, appointments: appts,
+        prescriptions: dernieresVersions(prescriptions), notes: consultNotes, documents: docsVisibles,
+      })
+    : null
 
   // ── Deux cartes qui servent à plusieurs endroits ────────────────────────
   //
@@ -928,7 +962,8 @@ export default function PatientDossier({
     <>
     {/* Antécédents en lecture : on les voit sans pouvoir les
         effacer d'un clic malheureux ; « Modifier » ouvre la fiche. */}
-    {(editAllergies || editChronic || editSurgeries || editTreatments || editConditions.length > 0) && (
+    {(editAllergies || editChronic || editSurgeries || editTreatments || editConditions.length > 0
+      || (estDermato && (editPhototype || editAntDermato || editTraitAnt || editFamily))) && (
       <div className={sec}>
         <div className={secTitle}>
           <span className="flex items-center gap-1.5"><HeartPulse className="h-4 w-4" /> Antécédents</span>
@@ -950,6 +985,11 @@ export default function PatientDossier({
           {editChronic && <div><p className="text-[11px] text-gray-400">Maladies chroniques</p><p className="text-gray-700 whitespace-pre-wrap">{editChronic}</p></div>}
           {editTreatments && <div><p className="text-[11px] text-gray-400">Traitements de fond</p><p className="text-gray-700 whitespace-pre-wrap">{editTreatments}</p></div>}
           {editSurgeries && <div><p className="text-[11px] text-gray-400">Antécédents chirurgicaux</p><p className="text-gray-700 whitespace-pre-wrap">{editSurgeries}</p></div>}
+          {/* Dermatologie : le terrain cutané, lu au même endroit que le reste. */}
+          {estDermato && libellePhototype(editPhototype) && <div><p className="text-[11px] text-gray-400">Phototype</p><p className="text-gray-700">{libellePhototype(editPhototype)}</p></div>}
+          {estDermato && editAntDermato && <div><p className="text-[11px] text-gray-400">Antécédents dermatologiques</p><p className="text-gray-700 whitespace-pre-wrap">{editAntDermato}</p></div>}
+          {estDermato && editTraitAnt && <div><p className="text-[11px] text-gray-400">Traitements déjà essayés</p><p className="text-gray-700 whitespace-pre-wrap">{editTraitAnt}</p></div>}
+          {estDermato && editFamily && <div><p className="text-[11px] text-gray-400">Antécédents familiaux</p><p className="text-gray-700 whitespace-pre-wrap">{editFamily}</p></div>}
           {!isPsy && editVaccinations && <div><p className="text-[11px] text-gray-400">Vaccins</p><p className="text-gray-700 whitespace-pre-wrap">{editVaccinations}</p></div>}
         </div>
       </div>
@@ -1330,11 +1370,11 @@ export default function PatientDossier({
               {/* Les antécédents FAMILIAUX décident de la conduite en
                   gastro-entérologie : un cancer colorectal chez un parent du
                   premier degré avance la première coloscopie de dix ans. */}
-              {estGastro && (
+              {(estGastro || estDermato) && (
                 <div className="space-y-1">
                   <Label className="text-[11px] text-gray-400">Antécédents familiaux</Label>
                   <textarea value={editFamily} onChange={(e) => setEditFamily(e.target.value)} rows={2}
-                    placeholder="Ex : père — cancer du côlon à 58 ans ; sœur — maladie de Crohn"
+                    placeholder={estDermato && !estGastro ? 'Ex : mère — psoriasis ; père — mélanome à 60 ans' : 'Ex : père — cancer du côlon à 58 ans ; sœur — maladie de Crohn'}
                     className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-primary-300" />
                 </div>
               )}
@@ -1344,6 +1384,35 @@ export default function PatientDossier({
               )}
             </div>
           </div>
+          {/* DERMATOLOGIE (v112) : le terrain cutané. Dans sa propre carte,
+              à côté des antécédents généraux qu'il complète. */}
+          {estDermato && (
+            <div className={sec}>
+              <div className={secTitle}><span className="flex items-center gap-1.5"><Sun className="h-4 w-4" /> Dermatologie</span></div>
+              {dermatoDisponible ? (
+                <div className="space-y-2.5">
+                  <div className="space-y-1">
+                    <Label className="text-[11px] text-gray-400">Phototype</Label>
+                    <select value={editPhototype} onChange={(e) => setEditPhototype(e.target.value)}
+                      className="w-full h-9 rounded-lg border border-gray-200 px-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary-300">
+                      <option value="">Non renseigné</option>
+                      {PHOTOTYPES.map((p) => <option key={p.valeur} value={String(p.valeur)}>{p.code} — {p.description}</option>)}
+                    </select>
+                  </div>
+                  <div className="space-y-1"><Label className="text-[11px] text-gray-400">Antécédents dermatologiques</Label>
+                    <textarea value={editAntDermato} onChange={(e) => setEditAntDermato(e.target.value)} rows={3}
+                      placeholder="Ex : acné sévère à 16 ans ; carcinome basocellulaire du nez opéré en 2021 ; nævus surveillés"
+                      className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-primary-300" /></div>
+                  <div className="space-y-1"><Label className="text-[11px] text-gray-400">Traitements déjà essayés (réponse, effets indésirables)</Label>
+                    <textarea value={editTraitAnt} onChange={(e) => setEditTraitAnt(e.target.value)} rows={3}
+                      placeholder="Ex : isotrétinoïne 2023, 6 mois — efficace, chéilite ; dermocorticoïdes — échappement"
+                      className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-primary-300" /></div>
+                </div>
+              ) : (
+                <p className="text-[11px] text-gray-400 italic">Le phototype et les antécédents dermatologiques attendent une migration de la base (v112).</p>
+              )}
+            </div>
+          )}
           {/* Famille / fratrie (pédiatrie) */}
           {isPediatricDoctor(specialties) && (
             <div className={sec}>
@@ -1420,6 +1489,35 @@ export default function PatientDossier({
                 geste de la consultation, pas le dernier. */}
             {estGeneraliste && <BlocGeneraliste patientId={patient.id} doctorId={doctorId} />}
 
+            {/* DERMATOLOGIE : la synthèse en tête — quand l'a-t-on vu, quel
+                terrain, qu'a-t-il déjà pris — puis les pathologies suivies
+                (la fiche de la gastro, réutilisée : statut, date de
+                diagnostic, traitement, évolution). */}
+            {estDermato && syntheseDuDossier && (
+              <>
+                <SyntheseDermato
+                  synthese={syntheseDuDossier}
+                  disponible={dermatoDisponible}
+                  onCompleter={() => { setEdition(true); window.scrollTo({ top: 0, behavior: 'smooth' }) }}
+                  terrain={{
+                    phototype: editPhototype, antecedentsDermato: editAntDermato,
+                    traitementsEnCours: editTreatments, traitementsAnterieurs: editTraitAnt,
+                    familiaux: editFamily, medicaux: editChronic, allergies: editAllergies,
+                  }}
+                />
+                <SynthesePathologie
+                  patientId={patient.id}
+                  doctorId={doctorId}
+                  actes={{ consultations: syntheseDuDossier.joursVisites, endoscopies: [] }}
+                  textes={{
+                    exemple: 'Ex : psoriasis en plaques, acné inflammatoire',
+                    vide: 'Aucune pathologie suivie. Utile sur un psoriasis, une dermatite atopique, une acné sous traitement : depuis quand, sous quoi, où en est-on.',
+                    endoscopies: false,
+                  }}
+                />
+              </>
+            )}
+
             {/* La synthèse des maladies suivies et le poids : les deux choses
                 qu'on veut voir AVANT de lire l'historique. Sur un Crohn ou une
                 cirrhose, elles répondent aux trois questions de l'ouverture du
@@ -1446,14 +1544,22 @@ export default function PatientDossier({
               {loading ? <p className="text-sm text-gray-400">Chargement…</p> : appts.length === 0 ? (
                 <p className="text-sm text-gray-400 italic">Aucun rendez-vous pour ce patient.</p>
               ) : (
+                <>
                 <AppointmentList
                   dentaire={isDentalDoctor(specialties)}
-                  appointments={appts}
+                  appointments={estDermato ? tranche(appts, rdvVisibles).affiches : appts}
                   onPayment={handlePayment}
                   onReschedule={handleReschedule}
                   onStatusChange={handleStatusChange}
                   onAttendanceChange={handleAttendance}
                 />
+                {estDermato && tranche(appts, rdvVisibles).restants > 0 && (
+                  <button onClick={() => setRdvVisibles((n) => n + TRANCHE_HISTORIQUE)}
+                    className="mt-2 w-full text-xs font-medium text-primary-600 hover:bg-primary-50 rounded-lg py-2">
+                    Afficher {Math.min(TRANCHE_HISTORIQUE, tranche(appts, rdvVisibles).restants)} rendez-vous plus anciens ({tranche(appts, rdvVisibles).restants} restants)
+                  </button>
+                )}
+                </>
               )}
             </div>
             {/* Ordonnances — masquées pour les professions non prescriptrices */}
@@ -2066,7 +2172,7 @@ export default function PatientDossier({
                 <p className="text-sm text-gray-400 py-8 text-center">Ce dossier ne contient encore aucun événement.</p>
               ) : (
                 <ol className="relative border-l border-gray-100 ml-2">
-                  {chronologie.map((e: Evenement) => (
+                  {(estDermato ? tranche(chronologie, chronoVisibles).affiches : chronologie).map((e: Evenement) => (
                     <li key={e.id} className="ml-4 pb-4 last:pb-0">
                       <span className={`absolute -left-[5px] mt-1.5 h-2.5 w-2.5 rounded-full ${COULEUR_EVENEMENT[e.nature]} ${e.futur ? 'ring-2 ring-amber-200' : ''}`} />
                       <div className="flex items-baseline gap-2 flex-wrap">
@@ -2078,6 +2184,12 @@ export default function PatientDossier({
                     </li>
                   ))}
                 </ol>
+              )}
+              {estDermato && tranche(chronologie, chronoVisibles).restants > 0 && (
+                <button onClick={() => setChronoVisibles((n) => n + 3 * TRANCHE_HISTORIQUE)}
+                  className="mt-2 w-full text-xs font-medium text-primary-600 hover:bg-primary-50 rounded-lg py-2">
+                  Afficher la suite ({tranche(chronologie, chronoVisibles).restants} événements plus anciens)
+                </button>
               )}
             </div>
           )}

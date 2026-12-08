@@ -6,8 +6,8 @@ Fichier de suivi du chantier « module Dermatologie complet ». Mis à jour à l
 |---|---|---|
 | 0 | Audit complet (lecture seule) | Terminée et validée le 7 déc. 2026 |
 | 0 bis | Socle de sécurité préalable (toutes spécialités) | Terminée, v110 passée, en ligne le 7 déc. 2026 |
-| 1 | Structure, ouverture de la branche, navigation, tableau de bord | **Développée le 7 déc. 2026 — migration v111 à lancer, en attente de validation** |
-| 2 | Dossier patient dermatologique | — |
+| 1 | Structure, ouverture de la branche, navigation, tableau de bord | Terminée, v111 passée, en ligne le 7 déc. 2026 (commit c3cb8cd) |
+| 2 | Dossier patient dermatologique | Validée et mise en ligne le 8 déc. 2026 (v112 à passer par Asmaa) |
 | 3 | Consultation dermatologique | — |
 | 4 | Cartographie corporelle et photographies | — |
 | 5 | Pathologies, scores validés, prescription | — |
@@ -180,6 +180,37 @@ Corrige pour **toutes les spécialités** les failles 1, 2, 3, 4, 5 et 7 du § E
 - Rendu de l’accueil vérifié dans le navigateur (ordinateur et téléphone 375 px, sans défilement horizontal) sur une page d’aperçu à données fictives, supprimée ensuite.
 - Non vérifié : parcours connecté complet (pas de base en local).
 
+## Phase 2 — Dossier patient dermatologique (7 déc. 2026)
+
+Principe : le dossier existant (`PatientDossier`) reste le dossier ; la dermatologie y ajoute ce qui lui manque, derrière `isDermatoDoctor`. Rien de neuf n’est construit là où un mécanisme existe.
+
+| Rubrique de la mission (B) | Réalisation | Où |
+|---|---|---|
+| 1. Identité, administratif | Existant (Infos patient). | — |
+| 2. Antécédents médicaux, 5. Allergies, 6. Traitements en cours | Existants (fiche) ; repris dans la synthèse. Allergie : bandeau rouge existant. | — |
+| 3. Antécédents dermatologiques | **Nouveau** : champ `antecedents_dermato` + **phototype** (Fitzpatrick I–VI) + **traitements déjà essayés** (réponse, effets indésirables), carte « Dermatologie » du formulaire. | v112, `PatientDossier`, `lib/dermato.ts` |
+| 4. Antécédents familiaux | Champ existant (v80), jusqu’ici montré à la seule gastro : ouvert au dermatologue, exemple dermatologique. | `PatientDossier` |
+| Synthèse | **Nouvelle carte « Synthèse dermatologique »** en tête de l’onglet Consultations : dernière visite, prochain RDV, dernière ordonnance, volumes ; phototype, antécédents, traitements ; ce qui n’est pas renseigné est nommé, avec « Compléter ». Aucune requête de plus. | `components/dermato/SyntheseDermato.tsx` |
+| Pathologies | Fiche « Pathologies suivies » de la gastro **réutilisée** (statut, diagnostic, traitement, évolution ; journalisée) avec des exemples dermatologiques et sans compteur d’endoscopies. Le codage CIM-10 viendra en phase 5. | `SynthesePathologie` (props facultatives, gastro inchangée) |
+| 7. Consultations, 8. Ordonnances, 15. Documents, 16. Paiements | Existants (onglets Consultations, Documents, Paiements). | — |
+| Historique | **Chronologie** ouverte au dermatologue (notes, ordonnances, certificats, documents, rappels, consultations structurées). | `PatientDossier` |
+| Chargement progressif | Historique des rendez-vous par tranches de 10 et chronologie par tranches de 30 (« Afficher plus »). Les photographies (phase 4) seront lues par pages, côté serveur. | `lib/dermato.ts` (`tranche`) |
+| 9–14. Photos, cartographie, actes, biopsies, protocoles, séances | Pas d’onglet vide : ils arrivent avec leurs phases (4, 6, 7). | — |
+
+Autour de la fiche (mécanismes existants étendus aux trois nouveaux champs) : motif demandé si on efface ou réécrit le phototype, les antécédents ou les traitements essayés ; journal des modifications (filtre « Antécédents ») ; fusion des doublons (reprise des champs vides) ; droit d’accès du patient (export, avec repli si la v112 n’est pas passée) ; effacement à la demande du patient (les trois champs sont vidés).
+
+### Migration v112 (additive)
+
+Trois colonnes facultatives sur `patients` (`phototype` 1–6 contrôlé, `antecedents_dermato`, `traitements_anterieurs`) ; déclencheur du journal rebranché sur `patients` avec la même liste + ces trois colonnes. Aucune donnée réécrite. Retour arrière documenté dans le fichier. Sans elle : la carte « Dermatologie » l’annonce, la fiche s’enregistre normalement sans ces champs.
+
+### Tests
+
+- 174 tests unitaires (dont 10 nouveaux : phototypes, synthèse — annulés, absents, jour même, ordonnances annulées ou remplacées, dossier vide —, tranches, motif à l’effacement, filtre du journal) : tous réussis.
+- v106 puis v112 rejouées sur base jetable : 14 vérifications (idempotence, fiche intacte, phototype 0 et 7 refusés, journal qui trace les trois champs et pas le nom, allergies toujours tracées).
+- Types et compilation complète : réussis.
+- Rendu de la synthèse vérifié (ordinateur, téléphone 375 px, sans défilement horizontal) sur une page d’aperçu fictive, supprimée ensuite.
+- Non vérifié : parcours connecté (création, modification, relecture d’une vraie fiche) — pas de base en local ; à faire sur le compte de test après la v112.
+
 ---
 
 ## Décisions architecturales
@@ -197,6 +228,7 @@ Réponses d’Asmaa aux questions G (7 déc. 2026) :
 - Phase 0 : aucun (audit en lecture seule).
 - Phase 0 bis : voir sa section.
 - Phase 1 : voir sa section.
+- Phase 2 : voir sa section.
 
 ## Problèmes connus
 
@@ -204,6 +236,7 @@ Voir E.
 
 ## Tâches restantes
 
-- Phase 1 : lancer la v111, valider, mettre en ligne ; ouvrir le Cabinet complet aux dermatologues concernés (administration).
+- Ouvrir le Cabinet complet aux dermatologues concernés (administration).
+- Phase 2 : passer la v112, valider, mettre en ligne. La fiche de synthèse imprimable (PDF) ne reprend pas encore le terrain dermatologique : avec le compte rendu, phase 3.
 - Faille 6 (quota) à planifier.
 - Phases 1 à 10 ; questions G en attente.

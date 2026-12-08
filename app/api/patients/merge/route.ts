@@ -63,7 +63,10 @@ export async function POST(req: NextRequest) {
   for (const f of ['email', 'age', 'allergies', 'chronic_conditions', 'current_treatments', 'notes', 'user_id',
     'birth_date', 'sex', 'cin', 'mutuelle', 'address', 'blood_group', 'surgeries', 'vaccinations',
     'gestational_age_weeks', 'parent1_name', 'parent1_phone', 'parent2_name', 'parent2_phone',
-    'primary_contact', 'family_id', 'is_child'] as const) {
+    'primary_contact', 'family_id', 'is_child',
+    // Dermatologie (v112). Absentes avant la migration : la règle ci-dessous
+    // ne trouve alors rien à reprendre, et la fusion n'en dépend pas.
+    'phototype', 'antecedents_dermato', 'traitements_anterieurs'] as const) {
     if ((keep[f] == null || keep[f] === '') && merge[f] != null && merge[f] !== '') fill[f] = merge[f]
   }
   // Les étiquettes de pathologie (v72) ne se « complètent » pas : elles

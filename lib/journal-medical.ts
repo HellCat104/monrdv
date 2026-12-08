@@ -46,6 +46,7 @@ export const CHAMPS_ANTECEDENTS = [
   'chronic_conditions', 'surgeries', 'family_history', 'current_treatments',
   'conditions', 'anamnese', 'vaccinations', 'vaccines', 'blood_group',
   'milestones', 'notes', 'gestational_age_weeks',
+  'phototype', 'antecedents_dermato', 'traitements_anterieurs',
 ] as const
 
 export type FiltreJournal =
@@ -268,6 +269,9 @@ const CHAMPS: Record<string, string> = {
   milestones: 'Repères de développement',
   notes: 'Notes',
   gestational_age_weeks: 'Terme de naissance (semaines)',
+  phototype: 'Phototype',
+  antecedents_dermato: 'Antécédents dermatologiques',
+  traitements_anterieurs: 'Traitements déjà essayés',
   // Communs
   note: 'Note',
   content: 'Contenu',

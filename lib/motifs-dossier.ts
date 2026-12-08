@@ -38,6 +38,8 @@ export const MOTIFS_SUPPRESSION_NOTE: ChoixMotif[] = [
 export const CHAMPS_SENSIBLES = [
   'allergies', 'chronic_conditions', 'surgeries', 'family_history',
   'current_treatments', 'vaccinations', 'blood_group', 'conditions',
+  // Dermatologie (v112) : envoyés seulement par le dossier du dermatologue.
+  'phototype', 'antecedents_dermato', 'traitements_anterieurs',
 ] as const
 
 const LIBELLES: Record<string, string> = {
@@ -49,6 +51,9 @@ const LIBELLES: Record<string, string> = {
   vaccinations: 'Vaccinations',
   blood_group: 'Groupe sanguin',
   conditions: 'Pathologies suivies',
+  phototype: 'Phototype',
+  antecedents_dermato: 'Antécédents dermatologiques',
+  traitements_anterieurs: 'Traitements déjà essayés',
 }
 
 const normal = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase()
