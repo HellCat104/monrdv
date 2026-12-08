@@ -8,7 +8,7 @@ Fichier de suivi du chantier « module Dermatologie complet ». Mis à jour à l
 | 0 bis | Socle de sécurité préalable (toutes spécialités) | Terminée, v110 passée, en ligne le 7 déc. 2026 |
 | 1 | Structure, ouverture de la branche, navigation, tableau de bord | Terminée, v111 passée, en ligne le 7 déc. 2026 (commit c3cb8cd) |
 | 2 | Dossier patient dermatologique | Validée et mise en ligne le 8 déc. 2026 (v112 à passer par Asmaa) |
-| 3 | Consultation dermatologique | — |
+| 3 | Consultation dermatologique | Validée et mise en ligne le 8 déc. 2026 (v113 à passer par Asmaa) |
 | 4 | Cartographie corporelle et photographies | — |
 | 5 | Pathologies, scores validés, prescription | — |
 | 6 | Actes, protocoles et séances | — |
@@ -211,6 +211,36 @@ Trois colonnes facultatives sur `patients` (`phototype` 1–6 contrôlé, `antec
 - Rendu de la synthèse vérifié (ordinateur, téléphone 375 px, sans défilement horizontal) sur une page d’aperçu fictive, supprimée ensuite.
 - Non vérifié : parcours connecté (création, modification, relecture d’une vraie fiche) — pas de base en local ; à faire sur le compte de test après la v112.
 
+## Phase 3 — Consultation dermatologique (8 déc. 2026)
+
+Principe : la consultation structurée **partagée** (`ConsultationStructuree`, table `consultations`) est réutilisée — brouillon, validation qui fige (v81), suppression d’une consultation validée refusée (v110), journal (v106), effacement 09-08, retour vers la consultation en cours. La dermatologie y apporte ses rubriques, la description des lésions, ses trames et des modèles personnels. Toutes les extensions du composant sont **facultatives** : l’écran du généraliste a été comparé avant/après sur l’aperçu existant — HTML identique au caractère près.
+
+| Section de la mission (C) | Réalisation | Où |
+|---|---|---|
+| Motif | Type de visite (première / suivi), motif principal, secondaires, date ou ancienneté d’apparition, évolution, symptômes, facteurs déclenchants. | `RUBRIQUES_DERMATO` |
+| Interrogatoire | Antécédents (dermatologiques, personnels, familiaux, phototype — **repris du dossier**), allergies, traitements actuels et antérieurs (repris), réponse aux traitements, effets indésirables. | `repriseDuDossierDermato` |
+| Examen | **Lésions décrites une à une** : localisation, type, nombre, dimensions, couleur, forme, bordures, surface, répartition, symptômes associés, évolution, observation — listes de mots ou saisie libre, dupliquer, retirer ; + observations libres. | `ExamenLesions`, colonne `examen_cutane` (jsonb, liste contrôlée) |
+| Diagnostic | Principal, secondaires, hypothèses, différentiel. Code CIM-10 : phase 5 (recherche par intitulé). | — |
+| Conduite à tenir | Traitement, examens complémentaires, actes, recommandations, prochain contrôle ; **documents à établir** (ordonnance, demande d’examen, certificat, courrier) : la consultation est enregistrée en brouillon, puis on y revient. | `liensDocuments` |
+| Modèles personnalisables | 8 trames livrées (acné, eczéma, psoriasis, chute de cheveux, grains de beauté, mycose, urticaire, pigmentation) : des questions, jamais des réponses (vérifié par test). **Mes modèles › Consultations** : créer, modifier, dupliquer, archiver ; « Personnaliser » une trame livrée — la version du médecin la remplace. | `consultation_modeles` (v113), `ModelesConsultation` |
+| Compte rendu | **Composé automatiquement** à partir de la saisie : cinq blocs, lésions mises en phrases (sans accord deviné), rubriques vides absentes ; « brouillon — document non validé » jusqu’à la validation par le médecin. « Aperçu du compte rendu » enregistre d’abord et ramène à la consultation. | `compteRenduDermato`, `/dermato/consultation/cr/[id]` |
+
+Accès : dossier patient (bloc « Consultations dermatologiques » : nouveau, liste, brouillons, cloche de suivi — bloc du généraliste réutilisé) ; écran « consultation en cours » (bouton vers la consultation structurée, la dermatologie l’emporte pour un médecin à plusieurs spécialités). Fiche de synthèse imprimable : phototype, antécédents dermatologiques, traitements essayés (seulement s’ils sont renseignés).
+
+Correction au passage : en revenant d’une ordonnance (`?id=`), la consultation dermatologique retrouve son rendez-vous (sinon l’enregistrement suivant l’en détachait). Le même défaut existe en gastro et chez le généraliste (non corrigé : hors périmètre).
+
+### Migration v113 (additive)
+
+13 colonnes facultatives sur `consultations` (`type_visite` contrôlé, `examen_cutane` liste contrôlée, …) ; table `consultation_modeles` (GRANT, RLS médecin 4 règles, date de modification, cascade à la suppression du cabinet). Aucune donnée réécrite. Sans elle : l’écran l’annonce et enregistre les rubriques déjà connues ; l’onglet des modèles l’annonce.
+
+### Tests
+
+- 186 tests unitaires (dont 12 nouveaux : rubriques ↔ colonnes ↔ migration, cinq blocs ordonnés, repli sans v113, autres spécialités sans bloc, trames = questions, modèles du médecin — remplacement, filtrage de champs piégés —, lésions, phrases, compte rendu, reprise du dossier) : tous réussis.
+- v113 rejouée deux fois sur base jetable : 23 vérifications (consultation existante intacte, type de visite et liste de lésions contrôlés, lésions figées après validation, verrou intact pour les autres spécialités, modèles isolés entre médecins, anonyme refusé, cascade).
+- Types, compilation complète : réussis.
+- Navigateur (aperçu fictif, supprimé) : trame personnelle à la place de la livrée, choix du type de visite, reprise du dossier, ajout de lésion, documents à établir, compte rendu, téléphone 375 px sans défilement horizontal, échec d’enregistrement annoncé sans rien perdre ; écran du généraliste identique avant/après.
+- Non vérifié : parcours connecté (créer, valider, relire) — à faire sur le compte de test après la v113.
+
 ---
 
 ## Décisions architecturales
@@ -229,6 +259,7 @@ Réponses d’Asmaa aux questions G (7 déc. 2026) :
 - Phase 0 bis : voir sa section.
 - Phase 1 : voir sa section.
 - Phase 2 : voir sa section.
+- Phase 3 : voir sa section.
 
 ## Problèmes connus
 
@@ -237,6 +268,7 @@ Voir E.
 ## Tâches restantes
 
 - Ouvrir le Cabinet complet aux dermatologues concernés (administration).
-- Phase 2 : passer la v112, valider, mettre en ligne. La fiche de synthèse imprimable (PDF) ne reprend pas encore le terrain dermatologique : avec le compte rendu, phase 3.
+- Phase 3 : passer la v113, valider, mettre en ligne.
+- Existant hors périmètre : l’export des données du patient (droit d’accès) ne contient pas les consultations structurées, toutes branches ; reprise par `?id=` qui détache la consultation de son rendez-vous en gastro et chez le généraliste.
 - Faille 6 (quota) à planifier.
 - Phases 1 à 10 ; questions G en attente.

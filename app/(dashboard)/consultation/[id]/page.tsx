@@ -7,7 +7,7 @@ import { canAccess } from '@/lib/plan'
 import { colonneAbsente, tableAbsente } from '@/lib/migrations'
 import { isDentalDoctor } from '@/lib/dental'
 import { risquesActifs, aVerifier, anamneseRemplie, anamneseAncienne } from '@/lib/anamnese'
-import { isGeneralDoctor, isGastroDoctor, specialitesDu } from '@/types'
+import { isGeneralDoctor, isGastroDoctor, isDermatoDoctor, specialitesDu } from '@/types'
 import { preparerUn } from '@/lib/preparation-serveur'
 import { getNowInMaroc } from '@/lib/utils'
 import { format } from 'date-fns'
@@ -74,7 +74,11 @@ export default async function ConsultationPage({ params }: { params: { id: strin
   const retourIci = `&back=${encodeURIComponent(`/consultation/${apt.id}`)}`
   const estDentiste = isDentalDoctor(specialites)
   const lienStructuree =
-    isGeneralDoctor(specialites) ? `/generaliste/consultation/${patient.id}?apt=${apt.id}${retourIci}`
+    // La dermatologie EN PREMIER : un médecin à la fois dermatologue et
+    // généraliste travaille dans l'interface de dermatologie (choix du 7 déc.
+    // 2026). Avant la phase 3, il n'avait que la note libre.
+    isDermatoDoctor(specialites) ? `/dermato/consultation/${patient.id}?apt=${apt.id}${retourIci}`
+    : isGeneralDoctor(specialites) ? `/generaliste/consultation/${patient.id}?apt=${apt.id}${retourIci}`
     : isGastroDoctor(specialites) ? `/gastro/consultation/${patient.id}?apt=${apt.id}${retourIci}`
     // Le dentiste avait sa consultation structurée (motif, examen, diagnostic,
     // actes, matériaux, dents), mais seulement depuis le dossier et sans lien

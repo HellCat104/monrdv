@@ -37,6 +37,8 @@ import { FDI_UPPER, FDI_LOWER, FDI_UPPER_LAIT, FDI_LOWER_LAIT } from '@/lib/dent
 // codes de PostgREST changent de version en version, et trois copies de la
 // liste, c'est deux qui finissent périmées.
 import { colonneAbsente, tableAbsente } from '@/lib/migrations'
+import { lesionsDepuis, lesionRenseignee, type Lesion } from '@/lib/dermato'
+import ExamenLesions from '@/components/dermato/ExamenLesions'
 
 interface PatientLite { id: string; first_name: string; last_name: string; age?: number | null }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -46,12 +48,17 @@ export default function ConsultationStructuree({
   doctorId, patient, appointmentId, existant, dossier,
   rubriques, trames, retourCr, retour = null, dentaire = false, alertes,
   colonnesFacultatives = [], pleineLargeur = false,
+  titre = 'Consultation', migrationFacultative = 'v96', avertissement = null,
+  adresseConsultation = null, liensDocuments = [],
 }: {
   doctorId: string
   patient: PatientLite
   appointmentId: string | null
   existant: Existant
-  dossier: { antecedents: string; allergies: string; mesures: string }
+  /** Ce que le dossier sait déjà, par rubrique. Les trois premières sont
+   *  communes à toutes les branches ; une branche peut en reprendre d'autres
+   *  (la dermatologie : traitements en cours et antérieurs). */
+  dossier: { antecedents: string; allergies: string; mesures: string } & Record<string, string>
   /** Les rubriques de CETTE spécialité, dans son ordre de lecture. */
   rubriques: RubriqueConsultation[]
   trames: TrameConsultation[]
@@ -94,6 +101,19 @@ export default function ConsultationStructuree({
    *  centrée laissait alors une bande blanche à droite, et les rubriques
    *  devenaient plus étroites à mesure qu'on élargissait la fenêtre. */
   pleineLargeur?: boolean
+  /** Le titre de l'écran (« Consultation dermatologique »). */
+  titre?: string
+  /** La migration qu'attendent les rubriques facultatives, pour le dire. */
+  migrationFacultative?: string
+  /** Un message posé par la page en tête du formulaire (migration manquante). */
+  avertissement?: string | null
+  /** L'adresse de CET écran, sans paramètres : pour y revenir après avoir
+   *  rédigé une ordonnance ou un certificat. Requise par `liensDocuments`. */
+  adresseConsultation?: string | null
+  /** Les documents à établir depuis la conduite à tenir (ordonnance,
+   *  demande d'examen, certificat). La consultation est d'abord enregistrée
+   *  en brouillon : partir rédiger une ordonnance ne doit rien faire perdre. */
+  liensDocuments?: { label: string; href: string }[]
 }) {
   const supabase = createClient()
   const router = useRouter()
@@ -102,19 +122,23 @@ export default function ConsultationStructuree({
   const [date, setDate] = useState<string>(existant?.date_consultation ?? new Date().toISOString().slice(0, 10))
   const [champs, setChamps] = useState<Record<string, string>>(() => {
     const depart: Record<string, string> = {}
-    for (const r of rubriques) depart[r.cle] = existant?.[r.cle] ?? ''
+    for (const r of rubriques) {
+      if (r.type === 'lesions') continue
+      depart[r.cle] = existant?.[r.cle] ?? ''
+    }
     // Une consultation neuve part du dossier. Une consultation reprise garde
     // ce qui y avait été écrit : on n'écrase pas le travail du médecin.
     if (!existant) {
-      depart.antecedents = dossier.antecedents
-      depart.allergies = dossier.allergies
-      depart.mesures = dossier.mesures
+      for (const [k, v] of Object.entries(dossier)) depart[k] = v
     }
     return depart
   })
   const [prochainControle, setProchainControle] = useState<string>(existant?.prochain_controle ?? '')
   const [dents, setDents] = useState<string[]>(existant?.dents ?? [])
   const [materiaux, setMateriaux] = useState<string>(existant?.materiaux ?? '')
+  /** Les lésions décrites (dermatologie) : une LISTE, pas un texte. */
+  const rubriqueLesions = rubriques.find((r) => r.type === 'lesions') ?? null
+  const [lesions, setLesions] = useState<Lesion[]>(() => (rubriqueLesions ? lesionsDepuis(existant?.[rubriqueLesions.cle]) : []))
   const [enCours, setEnCours] = useState(false)
   const [enregistre, setEnregistre] = useState(false)
   const [erreur, setErreur] = useState('')
@@ -215,6 +239,12 @@ export default function ConsultationStructuree({
     }
     for (const r of rubriques) {
       if (omettre.includes(r.cle)) continue
+      if (r.type === 'lesions') {
+        // Une carte laissée vide n'est pas une lésion.
+        const decrites = lesions.filter(lesionRenseignee)
+        base[r.cle] = decrites.length ? decrites : null
+        continue
+      }
       base[r.cle] = (champs[r.cle] ?? '').trim() || null
     }
     // Colonnes dentaires : écrites SEULEMENT en dentisterie. Les envoyer
@@ -252,7 +282,8 @@ export default function ConsultationStructuree({
       const idFinal = await unCoup(colonnesFacultatives)
       // On ne dit « abandonné » que pour ce qui avait été écrit : une rubrique
       // laissée vide n'a rien perdu.
-      setAbandonnees(colonnesFacultatives.filter((c) => (champs[c] ?? '').trim()))
+      setAbandonnees(colonnesFacultatives.filter((c) =>
+        c === rubriqueLesions?.cle ? lesions.some(lesionRenseignee) : (champs[c] ?? '').trim()))
       return idFinal
     }
   }
@@ -281,17 +312,98 @@ export default function ConsultationStructuree({
     } finally { setEnCours(false) }
   }
 
+  /** Enregistrer en brouillon, puis partir établir un document — et pouvoir
+   *  revenir ICI, sur cette consultation, pas sur une page blanche. */
+  async function etablir(href: string, compteRendu = false) {
+    if (!adresseConsultation) return
+    setEnCours(true); setErreur('')
+    try {
+      const courant = await envoyer('brouillon', id)
+      if (courant !== id) setId(courant)
+      const ici = `${adresseConsultation}?id=${courant}${retour ? `&back=${encodeURIComponent(retour)}` : ''}`
+      // Le compte rendu n'avait pas d'identifiant avant l'enregistrement.
+      const cible = compteRendu ? `${retourCr}/${courant}` : href
+      router.push(`${cible}${cible.includes('?') ? '&' : '?'}back=${encodeURIComponent(ici)}`)
+    } catch (e) {
+      setErreur(tableAbsente((e as { code?: string })?.code)
+        ? 'Les consultations structurées attendent une migration de la base (v81).'
+        : 'L’enregistrement a échoué. Réessayez.')
+      setEnCours(false)
+    }
+  }
+
+  /** Une rubrique, selon son type. Sans type : la zone de texte d'origine. */
+  const rendreRubrique = (r: RubriqueConsultation) => {
+    if (r.type === 'lesions') {
+      return (
+        <div key={r.cle} className="space-y-1">
+          <Label className="text-[11px] text-gray-400">{r.label}</Label>
+          <ExamenLesions lesions={lesions} onChange={setLesions} />
+        </div>
+      )
+    }
+    if (r.type === 'choix') {
+      return (
+        <div key={r.cle} className="space-y-1">
+          <Label className="text-[11px] text-gray-400">{r.label}</Label>
+          <div className="flex flex-wrap gap-1.5">
+            {(r.choix ?? []).map((c) => {
+              const on = champs[r.cle] === c.valeur
+              return (
+                <button key={c.valeur} type="button" aria-pressed={on}
+                  // Recliquer retire le choix : « non précisé » doit rester possible.
+                  onClick={() => maj(r.cle, on ? '' : c.valeur)}
+                  className={`text-xs px-2.5 py-1 rounded-lg border transition ${
+                    on ? 'bg-primary-500 border-primary-500 text-white font-medium'
+                       : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}>
+                  {c.libelle}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )
+    }
+    return (
+      <div key={r.cle} className="space-y-1">
+        <Label className="text-[11px] text-gray-400">{r.label}</Label>
+        <textarea value={champs[r.cle] ?? ''} onChange={(e) => maj(r.cle, e.target.value)} rows={r.lignes}
+          placeholder={r.exemple}
+          className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm resize-y focus:outline-none focus:ring-2 focus:ring-primary-300" />
+        {r.aide && <p className="text-[11px] text-gray-400">{r.aide}</p>}
+      </div>
+    )
+  }
+
+  // Rangées en blocs quand la branche en donne (dermatologie) ; sinon une
+  // seule carte, comme toujours.
+  const sections: { titre: string | null; rubriques: RubriqueConsultation[] }[] = []
+  for (const r of rubriques) {
+    const titreSection = r.section ?? null
+    const precedente = sections[sections.length - 1]
+    if (precedente && precedente.titre === titreSection) precedente.rubriques.push(r)
+    else sections.push({ titre: titreSection, rubriques: [r] })
+  }
+
   return (
     <div className={`space-y-4 pb-16 ${pleineLargeur ? '' : 'max-w-3xl mx-auto'}`}>
       <div className="flex items-center gap-3 flex-wrap">
         <button onClick={() => (retour ? router.push(retour) : router.back())}
           className="p-2 rounded-lg border border-gray-200 text-gray-500 hover:bg-gray-50"><ArrowLeft className="h-4 w-4" /></button>
         <div className="min-w-0">
-          <h1 className="text-xl font-bold text-gray-900">Consultation</h1>
+          <h1 className="text-xl font-bold text-gray-900">{titre}</h1>
           <p className="text-sm text-gray-500">{patient.first_name} {patient.last_name}{patient.age != null ? ` · ${patient.age} ans` : ''}</p>
         </div>
         <div className="ml-auto flex items-center gap-2">
-          {id && <Button variant="outline" size="sm" onClick={() => router.push(`${retourCr}/${id}`)}><Eye className="h-4 w-4 mr-1.5" /> Aperçu</Button>}
+          {/* Avec une adresse de retour (dermatologie), l'aperçu enregistre
+              d'abord, et le compte rendu ramène ICI : relire le brouillon
+              avant de valider est justement ce qu'on vient faire. Sans elle,
+              l'aperçu d'origine, inchangé. */}
+          {adresseConsultation ? (
+            <Button variant="outline" size="sm" onClick={() => etablir(`${retourCr}/${id ?? ''}`, true)} disabled={enCours}>
+              <Eye className="h-4 w-4 mr-1.5" /> Aperçu du compte rendu
+            </Button>
+          ) : id && <Button variant="outline" size="sm" onClick={() => router.push(`${retourCr}/${id}`)}><Eye className="h-4 w-4 mr-1.5" /> Aperçu</Button>}
           <Button variant="outline" size="sm" onClick={() => enregistrer('brouillon')} disabled={enCours}>
             {enregistre ? <><Check className="h-4 w-4 mr-1.5" /> Enregistré</> : <><Save className="h-4 w-4 mr-1.5" /> Brouillon</>}
           </Button>
@@ -309,6 +421,10 @@ export default function ConsultationStructuree({
         </div>
       </div>
 
+      {avertissement && (
+        <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">{avertissement}</p>
+      )}
+
       {erreur && <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">{erreur}</p>}
 
       {/* La consultation est enregistrée, mais une rubrique n'a pas pu l'être.
@@ -319,7 +435,7 @@ export default function ConsultationStructuree({
         <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
           Enregistré, sauf&nbsp;:{' '}
           <b>{abandonnees.map((c) => rubriques.find((r) => r.cle === c)?.label ?? c).join(', ')}</b>.
-          Cette rubrique attend une migration de la base (v96) — recopiez-la ailleurs en attendant.
+          Cette rubrique attend une migration de la base ({migrationFacultative}) — recopiez-la ailleurs en attendant.
         </p>
       )}
 
@@ -384,15 +500,21 @@ export default function ConsultationStructuree({
         </div>
       </div>
 
+      {/* Les blocs qui précèdent le dernier (dermatologie : motif,
+          interrogatoire, examen, diagnostic). Sans sections, il n'y en a
+          aucun : tout tient dans la carte ci-dessous, comme avant. */}
+      {sections.slice(0, -1).map((sec, i) => (
+        <div key={sec.titre ?? i} className="bg-white border border-gray-100 rounded-xl p-4 space-y-3">
+          {sec.titre && <h2 className="text-sm font-semibold text-primary-600">{sec.titre}</h2>}
+          {sec.rubriques.map(rendreRubrique)}
+        </div>
+      ))}
+
       <div className="bg-white border border-gray-100 rounded-xl p-4 space-y-3">
-        {rubriques.map((r) => (
-          <div key={r.cle} className="space-y-1">
-            <Label className="text-[11px] text-gray-400">{r.label}</Label>
-            <textarea value={champs[r.cle] ?? ''} onChange={(e) => maj(r.cle, e.target.value)} rows={r.lignes}
-              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm resize-y focus:outline-none focus:ring-2 focus:ring-primary-300" />
-            {r.aide && <p className="text-[11px] text-gray-400">{r.aide}</p>}
-          </div>
-        ))}
+        {sections.length > 0 && sections[sections.length - 1].titre && (
+          <h2 className="text-sm font-semibold text-primary-600">{sections[sections.length - 1].titre}</h2>
+        )}
+        {(sections[sections.length - 1]?.rubriques ?? []).map(rendreRubrique)}
 
         {/* DENTISTERIE — les dents touchées ce jour-là, et avec quoi.
             Le schéma dentaire dit l'état du patient dans la durée ; la
@@ -435,6 +557,21 @@ export default function ConsultationStructuree({
               </p>
             </div>
           </>
+        )}
+
+        {liensDocuments.length > 0 && adresseConsultation && (
+          <div className="space-y-1">
+            <Label className="text-[11px] text-gray-400">Documents à établir</Label>
+            <div className="flex flex-wrap gap-1.5">
+              {liensDocuments.map((l) => (
+                <button key={l.label} type="button" onClick={() => etablir(l.href)} disabled={enCours}
+                  className="text-xs px-2.5 py-1 rounded-lg border border-primary-200 text-primary-700 hover:bg-primary-50 transition disabled:opacity-50">
+                  {l.label}
+                </button>
+              ))}
+            </div>
+            <p className="text-[11px] text-gray-400">La consultation est enregistrée en brouillon avant de partir ; vous revenez ici ensuite.</p>
+          </div>
         )}
 
         <div className="space-y-1">

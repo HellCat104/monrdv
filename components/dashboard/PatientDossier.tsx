@@ -1487,7 +1487,9 @@ export default function PatientDossier({
             {/* MÉDECINE GÉNÉRALE : la consultation structurée et les six
                 documents du quotidien. En tête de l'onglet — c'est le premier
                 geste de la consultation, pas le dernier. */}
-            {estGeneraliste && <BlocGeneraliste patientId={patient.id} doctorId={doctorId} />}
+            {/* Médecin à la fois généraliste et dermatologue : l'interface de
+                dermatologie l'emporte (choix du 7 déc. 2026). */}
+            {estGeneraliste && !estDermato && <BlocGeneraliste patientId={patient.id} doctorId={doctorId} />}
 
             {/* DERMATOLOGIE : la synthèse en tête — quand l'a-t-on vu, quel
                 terrain, qu'a-t-il déjà pris — puis les pathologies suivies
@@ -1505,6 +1507,10 @@ export default function PatientDossier({
                     familiaux: editFamily, medicaux: editChronic, allergies: editAllergies,
                   }}
                 />
+                {/* La consultation dermatologique : par où l'on crée, et les
+                    consultations déjà écrites (brouillons compris). Le bloc du
+                    généraliste, réutilisé avec ses routes de dermatologie. */}
+                <BlocGeneraliste patientId={patient.id} doctorId={doctorId} branche="dermato" />
                 <SynthesePathologie
                   patientId={patient.id}
                   doctorId={doctorId}

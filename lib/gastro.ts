@@ -24,6 +24,17 @@ export interface RubriqueConsultation {
   /** Hauteur du champ : certaines rubriques sont une ligne, d'autres un récit. */
   lignes: number
   aide?: string
+  // Les champs ci-dessous sont FACULTATIFS et ne servent qu'aux branches qui
+  // les posent (dermatologie, v113). Une rubrique sans eux s'affiche comme
+  // avant : un intitulé et une zone de texte, dans une seule carte.
+  /** Le titre du bloc où ranger la rubrique (« Interrogatoire »…). */
+  section?: string
+  /** 'choix' : boutons à valeur unique ; 'lesions' : la liste des lésions
+   *  décrites (colonne jsonb). Absent = zone de texte. */
+  type?: 'texte' | 'choix' | 'lesions'
+  choix?: { valeur: string; libelle: string }[]
+  /** Un exemple gris dans la zone vide — jamais une valeur enregistrée. */
+  exemple?: string
 }
 
 export const RUBRIQUES_CONSULTATION: RubriqueConsultation[] = [

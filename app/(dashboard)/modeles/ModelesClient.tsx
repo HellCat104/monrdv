@@ -14,13 +14,14 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Plus, Trash2, Copy, Archive, Save, Pill, ClipboardList } from 'lucide-react'
 import type { LigneOrdonnance, HoraireePreparation } from '@/types'
+import ModelesConsultation from '@/components/dermato/ModelesConsultation'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Modele = Record<string, any>
 const champ = 'w-full rounded-lg border border-gray-200 px-3 py-2 text-sm resize-y focus:outline-none focus:ring-2 focus:ring-primary-300'
 
 export default function ModelesClient({
-  doctorId, categories, preparations = true,
+  doctorId, categories, preparations = true, consultations = false,
 }: {
   doctorId: string
   /** Les catégories proposées pour ranger : elles viennent de la BRANCHE, pas
@@ -30,9 +31,11 @@ export default function ModelesClient({
   /** Les protocoles de préparation (coloscopie) : gastro-entérologie
    *  seulement. Ailleurs, pas d'onglet plutôt qu'un onglet toujours vide. */
   preparations?: boolean
+  /** Les modèles de CONSULTATION (dermatologie, v113). Absent ailleurs. */
+  consultations?: boolean
 }) {
   const supabase = createClient()
-  const [onglet, setOnglet] = useState<'ordonnances' | 'preparations'>('ordonnances')
+  const [onglet, setOnglet] = useState<'ordonnances' | 'preparations' | 'consultations'>('ordonnances')
   const [ordos, setOrdos] = useState<Modele[]>([])
   const [preps, setPreps] = useState<Modele[]>([])
   const [edite, setEdite] = useState<Modele | null>(null)
@@ -99,18 +102,19 @@ export default function ModelesClient({
         </div>
         <div className="flex items-center gap-2">
           {/* Un seul type de modèle : pas de sélecteur à un bouton. */}
-          {preparations && (
+          {(preparations || consultations) && (
             <div className="inline-flex rounded-lg border border-gray-200 p-0.5">
-              {([['ordonnances', 'Ordonnances'], ['preparations', 'Préparations']] as const).map(([c, l]) => (
+              {([['ordonnances', 'Ordonnances'], ...(preparations ? [['preparations', 'Préparations']] : []), ...(consultations ? [['consultations', 'Consultations']] : [])] as ['ordonnances' | 'preparations' | 'consultations', string][]).map(([c, l]) => (
                 <button key={c} onClick={() => { setOnglet(c); setEdite(null) }}
                   className={`px-3 py-1 text-xs font-medium rounded-md transition ${onglet === c ? 'bg-primary-500 text-white' : 'text-gray-500 hover:bg-gray-50'}`}>{l}</button>
               ))}
             </div>
           )}
-          <Button size="sm" onClick={nouveau}><Plus className="h-4 w-4 mr-1.5" /> Nouveau</Button>
+          {onglet !== 'consultations' && <Button size="sm" onClick={nouveau}><Plus className="h-4 w-4 mr-1.5" /> Nouveau</Button>}
         </div>
       </div>
 
+      {onglet === 'consultations' ? <ModelesConsultation doctorId={doctorId} /> : <>
       {erreur && <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">{erreur}</p>}
 
       {edite && (
@@ -223,6 +227,7 @@ export default function ModelesClient({
           ))}
         </div>
       )}
+      </>}
     </div>
   )
 }

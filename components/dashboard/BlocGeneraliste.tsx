@@ -32,10 +32,14 @@ import { formatDateFr } from '@/lib/utils'
 type Ligne = Record<string, any>
 
 export default function BlocGeneraliste({
-  patientId, doctorId,
+  patientId, doctorId, branche = 'generaliste',
 }: {
   patientId: string
   doctorId: string
+  /** La dermatologie réutilise ce bloc (phase 3) : même liste, même cloche,
+   *  sa propre consultation et pas d'entrée « Vaccin ». Par défaut, le bloc
+   *  du généraliste, inchangé. */
+  branche?: 'generaliste' | 'dermato'
 }) {
   const supabase = createClient()
   const router = useRouter()
@@ -70,19 +74,23 @@ export default function BlocGeneraliste({
       : 'Suivi programmé. Il apparaît dans les rappels dus, sur l’accueil.')
   }
 
+  const dermato = branche === 'dermato'
+  const base = dermato ? '/dermato/consultation' : '/generaliste/consultation'
   const entrees = [
-    { label: 'Consultation', aide: 'Motif, examen, diagnostic, traitement', icone: Stethoscope, href: `/generaliste/consultation/${patientId}?back=${retour}` },
+    dermato
+      ? { label: 'Consultation', aide: 'Motif, interrogatoire, lésions, diagnostic', icone: Stethoscope, href: `${base}/${patientId}?back=${retour}` }
+      : { label: 'Consultation', aide: 'Motif, examen, diagnostic, traitement', icone: Stethoscope, href: `${base}/${patientId}?back=${retour}` },
     { label: 'Ordonnance', aide: 'Depuis un modèle ou vierge', icone: Pill, href: `/ordonnance/patient/${patientId}?back=${retour}` },
     { label: 'Demande d’examen', aide: 'Analyses, imagerie', icone: FlaskConical, href: `/certificat/nouveau/${patientId}?famille=examen&back=${retour}` },
     { label: 'Certificat ou arrêt', aide: 'Repos, aptitude, scolaire', icone: FileText, href: `/certificat/nouveau/${patientId}?famille=certificat&back=${retour}` },
     { label: 'Courrier au confrère', aide: 'Demande d’avis, résumé médical', icone: Mail, href: `/certificat/nouveau/${patientId}?famille=courrier&back=${retour}` },
-    { label: 'Vaccin', aide: 'Enregistrer et remettre le certificat', icone: Syringe, href: `/vaccin/${patientId}?back=${retour}` },
+    ...(dermato ? [] : [{ label: 'Vaccin', aide: 'Enregistrer et remettre le certificat', icone: Syringe, href: `/vaccin/${patientId}?back=${retour}` }]),
   ]
 
   return (
     <div className="bg-white border border-gray-100 rounded-xl p-4 space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-primary-600">Médecine générale</h3>
+        <h3 className="text-sm font-semibold text-primary-600">{dermato ? 'Consultations dermatologiques' : 'Médecine générale'}</h3>
         <div className="relative">
           <button onClick={() => setOuvert(!ouvert)}
             className="flex items-center gap-1.5 text-xs font-medium bg-primary-500 text-white rounded-lg px-3 py-1.5 hover:bg-primary-600 transition">
@@ -125,8 +133,8 @@ export default function BlocGeneraliste({
                   <button
                     onClick={() => router.push(
                       c.statut === 'validee'
-                        ? `/generaliste/consultation/cr/${c.id}`
-                        : `/generaliste/consultation/${patientId}?id=${c.id}`,
+                        ? `${base}/cr/${c.id}`
+                        : `${base}/${patientId}?id=${c.id}`,
                     )}
                     className="flex-1 min-w-0 text-left text-sm text-primary-600 hover:underline truncate"
                   >

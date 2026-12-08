@@ -9,6 +9,7 @@
 // Même règle que partout ailleurs : des intitulés pour RANGER, jamais une
 // posologie, un protocole ou un produit pré-rempli. Ce que prescrit un
 // dermatologue relève de lui.
+import type { RubriqueConsultation, TrameConsultation } from '@/lib/gastro'
 
 /** Ranger les ordonnances types du dermatologue. L'ordre suit la fréquence
  *  des motifs de consultation, pas l'alphabet. */
@@ -150,4 +151,341 @@ export const TRANCHE_HISTORIQUE = 10
 export function tranche<T>(liste: T[], visibles: number): { affiches: T[]; restants: number } {
   const n = Math.max(0, Math.floor(visibles))
   return { affiches: liste.slice(0, n), restants: Math.max(0, liste.length - n) }
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// La consultation dermatologique (phase 3)
+// ════════════════════════════════════════════════════════════════════════════
+//
+// Même formulaire que la gastro, le dentaire et le généraliste (composant
+// partagé `ConsultationStructuree`, table `consultations`), rangé en cinq
+// blocs : motif, interrogatoire, examen, diagnostic, conduite à tenir.
+//
+// Même règle des trames : des INTITULÉS suivis de « : », jamais une réponse.
+// Et pour l'examen, des listes de mots pour DÉCRIRE plus vite — le médecin
+// choisit ou tape le sien ; rien n'est coché d'avance.
+
+
+export const SECTIONS_CONSULTATION_DERMATO = [
+  'Motif de consultation',
+  'Interrogatoire',
+  'Examen dermatologique',
+  'Diagnostic',
+  'Conduite à tenir',
+] as const
+
+const [S_MOTIF, S_INTERRO, S_EXAMEN, S_DIAG, S_CAT] = SECTIONS_CONSULTATION_DERMATO
+
+export const TYPES_VISITE = [
+  { valeur: 'premiere', libelle: 'Première consultation' },
+  { valeur: 'suivi', libelle: 'Suivi' },
+]
+
+export const RUBRIQUES_DERMATO: RubriqueConsultation[] = [
+  { cle: 'type_visite', label: 'Type de visite', lignes: 1, section: S_MOTIF, type: 'choix', choix: TYPES_VISITE },
+  { cle: 'motif', label: 'Motif principal', lignes: 1, section: S_MOTIF, exemple: 'Ex : boutons du visage' },
+  { cle: 'motifs_secondaires', label: 'Motifs secondaires', lignes: 1, section: S_MOTIF },
+  { cle: 'debut_troubles', label: 'Date ou ancienneté d’apparition', lignes: 1, section: S_MOTIF, exemple: 'Ex : depuis 6 mois, été 2025' },
+  { cle: 'evolution', label: 'Évolution', lignes: 2, section: S_MOTIF, exemple: 'Ex : poussées, extension, saisonnalité' },
+  { cle: 'symptomes', label: 'Symptômes', lignes: 2, section: S_MOTIF, exemple: 'Ex : prurit, douleur, brûlure, saignement' },
+  { cle: 'facteurs_declenchants', label: 'Facteurs déclenchants ou aggravants', lignes: 2, section: S_MOTIF, exemple: 'Ex : soleil, stress, cosmétique, médicament, contact' },
+
+  { cle: 'antecedents', label: 'Antécédents dermatologiques, personnels et familiaux', lignes: 3, section: S_INTERRO, aide: 'Repris du dossier, à amender pour cette consultation' },
+  { cle: 'allergies', label: 'Allergies', lignes: 1, section: S_INTERRO },
+  { cle: 'traitements_en_cours', label: 'Traitements actuels', lignes: 2, section: S_INTERRO, aide: 'Repris du dossier' },
+  { cle: 'traitements_anterieurs', label: 'Traitements antérieurs', lignes: 2, section: S_INTERRO, aide: 'Repris du dossier' },
+  { cle: 'reponse_traitements', label: 'Réponse aux traitements', lignes: 2, section: S_INTERRO, exemple: 'Ex : efficace, réponse partielle, échec, rechute à l’arrêt' },
+  { cle: 'effets_indesirables', label: 'Effets indésirables', lignes: 2, section: S_INTERRO },
+
+  { cle: 'examen_cutane', label: 'Lésions', lignes: 1, section: S_EXAMEN, type: 'lesions' },
+  { cle: 'examen_clinique', label: 'Observations libres', lignes: 3, section: S_EXAMEN, exemple: 'Ex : examen des phanères, des muqueuses, dermoscopie' },
+
+  { cle: 'diagnostic', label: 'Diagnostic principal', lignes: 1, section: S_DIAG },
+  { cle: 'diagnostics_secondaires', label: 'Diagnostics secondaires', lignes: 2, section: S_DIAG },
+  { cle: 'hypotheses', label: 'Hypothèses diagnostiques', lignes: 2, section: S_DIAG },
+  { cle: 'diagnostic_differentiel', label: 'Diagnostic différentiel', lignes: 2, section: S_DIAG },
+
+  { cle: 'traitement', label: 'Traitement', lignes: 3, section: S_CAT, aide: 'L’ordonnance se rédige à part, avec le bouton ci-dessous.' },
+  { cle: 'examens_demandes', label: 'Examens complémentaires', lignes: 2, section: S_CAT, exemple: 'Ex : biopsie, prélèvement mycologique, bilan avant isotrétinoïne' },
+  { cle: 'actes', label: 'Actes', lignes: 2, section: S_CAT, exemple: 'Ex : cryothérapie, biopsie, électrocoagulation' },
+  { cle: 'recommandations', label: 'Recommandations', lignes: 2, section: S_CAT, exemple: 'Ex : photoprotection, émollients, éviction' },
+]
+
+/** Les colonnes apportées par la v113. Sans la migration, la consultation
+ *  s'enregistre avec les autres rubriques et l'écran dit ce qui manque. */
+export const COLONNES_V113 = [
+  'type_visite', 'motifs_secondaires', 'debut_troubles', 'evolution', 'facteurs_declenchants',
+  'traitements_en_cours', 'traitements_anterieurs', 'reponse_traitements', 'effets_indesirables',
+  'examen_cutane', 'diagnostics_secondaires', 'diagnostic_differentiel', 'actes',
+]
+
+/** Les rubriques utilisables sur une base où la v113 n'est pas passée. */
+export function rubriquesSansV113(): RubriqueConsultation[] {
+  return RUBRIQUES_DERMATO.filter((r) => !COLONNES_V113.includes(r.cle))
+}
+
+/** Les rubriques de texte : celles qu'une trame peut remplir. */
+export function rubriquesDeTexte(rubriques: RubriqueConsultation[] = RUBRIQUES_DERMATO): RubriqueConsultation[] {
+  return rubriques.filter((r) => !r.type || r.type === 'texte')
+}
+
+/** Les trames livrées : des questions, jamais des réponses. Ordre : fréquence
+ *  des motifs en cabinet. */
+export const TRAMES_DERMATO: TrameConsultation[] = [
+  {
+    cle: 'acne', nom: 'Acné',
+    champs: {
+      motif: 'Acné',
+      evolution: 'Âge de début :\nPoussées (cycle, saison, stress) :',
+      facteurs_declenchants: 'Cosmétiques utilisés :\nManipulation des lésions :\nCycle menstruel / contraception :',
+      reponse_traitements: 'Traitements locaux essayés et durée :\nTraitements oraux essayés et durée :',
+      examen_clinique: 'Lésions rétentionnelles :\nLésions inflammatoires :\nCicatrices :\nHyperpigmentation post-inflammatoire :\nAtteinte du tronc :',
+    },
+  },
+  {
+    cle: 'eczema', nom: 'Eczéma, dermatite atopique',
+    champs: {
+      motif: 'Eczéma',
+      evolution: 'Âge de début :\nRythme des poussées :\nRetentissement sur le sommeil :',
+      facteurs_declenchants: 'Contacts (savons, bijoux, professionnels) :\nSaison :\nTerrain atopique (asthme, rhinite) :',
+      examen_clinique: 'Xérose :\nLichénification :\nSurinfection :\nÉtendue :',
+    },
+  },
+  {
+    cle: 'psoriasis', nom: 'Psoriasis — suivi',
+    champs: {
+      motif: 'Suivi de psoriasis',
+      evolution: 'Date du diagnostic :\nPoussées depuis la dernière visite :',
+      symptomes: 'Prurit :\nDouleurs articulaires :',
+      reponse_traitements: 'Traitement actuel et observance :\nTolérance :',
+      examen_clinique: 'Cuir chevelu :\nOngles :\nPlis :\nÉtendue estimée :',
+    },
+  },
+  {
+    cle: 'chute_cheveux', nom: 'Chute de cheveux',
+    champs: {
+      motif: 'Chute de cheveux',
+      debut_troubles: 'Début :',
+      evolution: 'Chute diffuse ou localisée :\nÉvénement dans les 3 mois précédents (fièvre, accouchement, régime, stress) :',
+      facteurs_declenchants: 'Soins capillaires, défrisage, coiffures serrées :\nMédicaments récents :',
+      examen_clinique: 'Répartition :\nTest de traction :\nCuir chevelu :\nSourcils, cils, ongles :\nTrichoscopie :',
+    },
+  },
+  {
+    cle: 'naevus', nom: 'Grains de beauté — dépistage',
+    champs: {
+      motif: 'Surveillance de grains de beauté',
+      evolution: 'Lésion qui a changé (taille, couleur, forme) :\nLésion nouvelle :',
+      antecedents: 'Antécédents personnels ou familiaux de mélanome :\nCoups de soleil dans l’enfance :\nExposition solaire, cabines UV :',
+      examen_clinique: 'Nombre de nævus :\nNævus atypiques :\nDermoscopie :',
+    },
+  },
+  {
+    cle: 'mycose', nom: 'Mycose cutanée ou unguéale',
+    champs: {
+      motif: 'Suspicion de mycose',
+      facteurs_declenchants: 'Sport, chaussures fermées, piscine :\nAnimaux :\nDiabète :',
+      examen_clinique: 'Localisations :\nAtteinte unguéale :\nPrélèvement mycologique :',
+    },
+  },
+  {
+    cle: 'urticaire', nom: 'Urticaire',
+    champs: {
+      motif: 'Urticaire',
+      evolution: 'Durée de chaque lésion :\nAncienneté (aiguë, chronique) :\nŒdème des lèvres ou des paupières :',
+      facteurs_declenchants: 'Aliments :\nMédicaments :\nPression, froid, effort :\nInfection récente :',
+    },
+  },
+  {
+    cle: 'pigmentation', nom: 'Taches pigmentaires, mélasma',
+    champs: {
+      motif: 'Taches pigmentaires',
+      facteurs_declenchants: 'Exposition solaire :\nGrossesse, contraception :\nProduits éclaircissants utilisés :',
+      examen_clinique: 'Topographie :\nLumière de Wood :',
+    },
+  },
+]
+
+/** Les trames proposées au médecin : les siennes d'abord, puis les trames
+ *  livrées qu'il n'a pas personnalisées. Une trame personnalisée REMPLACE la
+ *  livrée du même nom — sinon on aurait deux « Acné » côte à côte, et on ne
+ *  saurait jamais laquelle on pose. Une trame vide est écartée. */
+export type ModeleConsultation = { id: string; nom: string; remplace?: string | null; champs?: unknown }
+export function tramesDuMedecin(modeles: ModeleConsultation[], livrees: TrameConsultation[] = TRAMES_DERMATO): TrameConsultation[] {
+  const autorisees = new Set(rubriquesDeTexte().map((r) => r.cle))
+  const propres: TrameConsultation[] = []
+  for (const m of modeles) {
+    const champs: Record<string, string> = {}
+    const brut = m.champs && typeof m.champs === 'object' && !Array.isArray(m.champs) ? (m.champs as Record<string, unknown>) : {}
+    for (const [k, v] of Object.entries(brut)) {
+      if (autorisees.has(k) && typeof v === 'string' && v.trim()) champs[k] = v
+    }
+    if (!m.nom.trim() || Object.keys(champs).length === 0) continue
+    propres.push({ cle: `perso-${m.id}`, nom: m.nom.trim(), champs })
+  }
+  const remplacees = new Set(modeles.map((m) => m.remplace).filter(Boolean))
+  return [...propres, ...livrees.filter((t) => !remplacees.has(t.cle))]
+}
+
+// ── L'examen : les lésions décrites une à une ───────────────────────────────
+
+export type Lesion = {
+  localisation?: string
+  type?: string
+  nombre?: string
+  dimensions?: string
+  couleur?: string
+  forme?: string
+  bordures?: string
+  surface?: string
+  repartition?: string
+  symptomes?: string
+  evolution?: string
+  observation?: string
+}
+
+export const CHAMPS_LESION: (keyof Lesion)[] = [
+  'localisation', 'type', 'nombre', 'dimensions', 'couleur', 'forme',
+  'bordures', 'surface', 'repartition', 'symptomes', 'evolution', 'observation',
+]
+
+export const LIBELLES_LESION: Record<keyof Lesion, string> = {
+  localisation: 'Localisation', type: 'Type de lésion', nombre: 'Nombre', dimensions: 'Dimensions',
+  couleur: 'Couleur', forme: 'Forme', bordures: 'Bordures', surface: 'Surface',
+  repartition: 'Répartition', symptomes: 'Symptômes associés', evolution: 'Évolution', observation: 'Observation',
+}
+
+/** Des mots pour aller vite — le médecin en choisit un ou tape le sien. */
+export const VOCABULAIRE_LESION: Partial<Record<keyof Lesion, string[]>> = {
+  localisation: [
+    'Cuir chevelu', 'Visage', 'Front', 'Joues', 'Nez', 'Menton', 'Lèvres', 'Paupières', 'Oreilles',
+    'Cou', 'Décolleté', 'Thorax', 'Abdomen', 'Dos', 'Région lombaire', 'Fesses', 'Région génitale',
+    'Aisselles', 'Plis', 'Bras', 'Avant-bras', 'Coudes', 'Mains', 'Paumes', 'Doigts', 'Ongles des mains',
+    'Cuisses', 'Genoux', 'Jambes', 'Pieds', 'Plantes', 'Orteils', 'Ongles des pieds', 'Muqueuse buccale', 'Diffus',
+  ],
+  type: [
+    'Macule', 'Papule', 'Plaque', 'Nodule', 'Vésicule', 'Bulle', 'Pustule', 'Kyste', 'Comédon',
+    'Papule ortiée', 'Squame', 'Croûte', 'Érosion', 'Ulcération', 'Fissure', 'Excoriation',
+    'Lichénification', 'Atrophie', 'Cicatrice', 'Sclérose', 'Télangiectasie', 'Purpura',
+    'Lésion pigmentée', 'Tumeur', 'Plaque alopécique',
+  ],
+  couleur: [
+    'Érythémateuse', 'Rosée', 'Violacée', 'Brune', 'Noire', 'Bleutée', 'Polychrome',
+    'Hyperpigmentée', 'Hypopigmentée', 'Achromique', 'Jaunâtre', 'Couleur de peau normale',
+  ],
+  forme: ['Ronde', 'Ovalaire', 'Annulaire', 'Arciforme', 'Polycyclique', 'Linéaire', 'En cible', 'Ombiliquée', 'Irrégulière'],
+  bordures: ['Nettes', 'Floues', 'Régulières', 'Irrégulières', 'Surélevées', 'Encochées'],
+  surface: ['Lisse', 'Squameuse', 'Croûteuse', 'Kératosique', 'Verruqueuse', 'Érodée', 'Ulcérée', 'Suintante'],
+  repartition: [
+    'Unique', 'Localisée', 'Disséminée', 'Généralisée', 'Symétrique', 'Asymétrique',
+    'Zones photo-exposées', 'Zones séborrhéiques', 'Plis', 'Extrémités', 'En bouquet', 'Zostériforme', 'Folliculaire',
+  ],
+  symptomes: ['Prurit', 'Douleur', 'Brûlure', 'Saignement', 'Asymptomatique'],
+  evolution: ['Récente', 'Chronique', 'Stable', 'En extension', 'En régression', 'Récidivante', 'Modification récente'],
+}
+
+/** Une lésion est-elle décrite ? Une carte vide n'est pas une lésion. */
+export function lesionRenseignee(l: Lesion | null | undefined): boolean {
+  return !!l && CHAMPS_LESION.some((k) => String(l[k] ?? '').trim() !== '')
+}
+
+/** Ce qui vient de la base : une liste, dont on garde les lésions décrites,
+ *  champ par champ, en texte. Tout le reste est ignoré. */
+export function lesionsDepuis(v: unknown): Lesion[] {
+  if (!Array.isArray(v)) return []
+  const sortie: Lesion[] = []
+  for (const brut of v) {
+    if (!brut || typeof brut !== 'object') continue
+    const l: Lesion = {}
+    for (const k of CHAMPS_LESION) {
+      const x = (brut as Record<string, unknown>)[k]
+      if (typeof x === 'string' && x.trim()) l[k] = x.trim()
+    }
+    if (lesionRenseignee(l)) sortie.push(l)
+  }
+  return sortie
+}
+
+/** Une lésion en une phrase, sans accorder (« papule, érythémateuse » et non
+ *  « papules érythémateuses ») : le logiciel ne connaît ni le genre ni le
+ *  nombre de ce que le médecin a tapé, et une faute d'accord dans un compte
+ *  rendu signé se voit plus qu'une virgule. Seul ce qui est rempli figure. */
+export function phraseLesion(l: Lesion): string {
+  const t = (k: keyof Lesion) => String(l[k] ?? '').trim()
+  const tete = [t('type'), t('nombre') ? `nombre : ${t('nombre')}` : '', t('dimensions')].filter(Boolean).join(', ')
+  const details = [
+    t('couleur') ? `couleur ${t('couleur').toLowerCase()}` : '',
+    t('forme') ? `forme ${t('forme').toLowerCase()}` : '',
+    t('bordures') ? `bordures ${t('bordures').toLowerCase()}` : '',
+    t('surface') ? `surface ${t('surface').toLowerCase()}` : '',
+    t('repartition') ? `répartition ${t('repartition').toLowerCase()}` : '',
+    t('symptomes') ? `symptômes : ${t('symptomes').toLowerCase()}` : '',
+    t('evolution') ? `évolution : ${t('evolution').toLowerCase()}` : '',
+  ].filter(Boolean)
+  const corps = [tete, ...details].filter(Boolean).join(' ; ')
+  const debut = t('localisation') ? `${t('localisation')} : ${corps || 'lésion'}` : corps
+  const phrase = debut ? (debut.endsWith('.') ? debut : debut + '.') : ''
+  return [phrase, t('observation')].filter(Boolean).join(' ')
+}
+
+// ── Le compte rendu, composé à partir de ce qui a été saisi ─────────────────
+
+export type BlocCompteRendu = { titre: string; texte: string }
+
+/** Le compte rendu de la consultation, bloc par bloc, dans l'ordre de
+ *  l'écran. Il n'écrit QUE ce qui a été saisi : une rubrique vide n'est pas
+ *  « normale », elle n'a pas été renseignée, et le document ne tranche pas.
+ *
+ *  C'est un BROUILLON tant que le médecin n'a pas validé la consultation : la
+ *  page l'affiche barré « brouillon », et la validation est son geste. */
+export function compteRenduDermato(
+  c: Record<string, unknown>,
+  rubriques: RubriqueConsultation[] = RUBRIQUES_DERMATO,
+  formatDate: (d: string) => string = (d) => d,
+): BlocCompteRendu[] {
+  const texte = (k: string) => (typeof c[k] === 'string' ? (c[k] as string).trim() : '')
+  const blocs: BlocCompteRendu[] = []
+  for (const section of SECTIONS_CONSULTATION_DERMATO) {
+    const lignes: string[] = []
+    for (const r of rubriques.filter((x) => x.section === section)) {
+      if (r.type === 'choix') {
+        const v = r.choix?.find((x) => x.valeur === texte(r.cle))
+        if (v) lignes.push(v.libelle + '.')
+        continue
+      }
+      if (r.type === 'lesions') {
+        const ls = lesionsDepuis(c[r.cle])
+        if (ls.length === 1) lignes.push(phraseLesion(ls[0]))
+        else ls.forEach((l, i) => lignes.push(`Lésion ${i + 1} — ${phraseLesion(l)}`))
+        continue
+      }
+      const v = texte(r.cle)
+      if (v) lignes.push(`${r.label} : ${v}`)
+    }
+    if (section === 'Conduite à tenir' && texte('prochain_controle')) {
+      lignes.push(`Prochain contrôle prévu le ${formatDate(texte('prochain_controle'))}.`)
+    }
+    if (lignes.length) blocs.push({ titre: section, texte: lignes.join('\n') })
+  }
+  return blocs
+}
+
+/** Ce que la consultation reprend du dossier, rubrique par rubrique, pour
+ *  une consultation NEUVE. Le médecin l'amende ; rien n'est inventé. */
+export function repriseDuDossierDermato(p: Record<string, unknown>): Record<string, string> {
+  const t = (k: string) => (typeof p[k] === 'string' ? (p[k] as string).trim() : '')
+  const phototype = libellePhototype(p.phototype)
+  const antecedents = [
+    phototype ?? '',
+    t('antecedents_dermato') ? `Dermatologiques : ${t('antecedents_dermato')}` : '',
+    t('chronic_conditions') ? `Personnels : ${t('chronic_conditions')}` : '',
+    t('surgeries') ? `Chirurgicaux : ${t('surgeries')}` : '',
+    t('family_history') ? `Familiaux : ${t('family_history')}` : '',
+  ].filter(Boolean).join('\n')
+  return {
+    antecedents,
+    allergies: t('allergies'),
+    traitements_en_cours: t('current_treatments'),
+    traitements_anterieurs: t('traitements_anterieurs'),
+  }
 }

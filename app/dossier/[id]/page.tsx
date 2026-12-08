@@ -1,6 +1,7 @@
 // Dossier patient complet, imprimable (continuité + conservation légale).
 // Accessible uniquement par le médecin propriétaire du patient.
 import { notFound, redirect } from 'next/navigation'
+import { libellePhototype } from '@/lib/dermato'
 import { etiquetteDossier } from '@/lib/ordonnance-versions'
 import { createClient } from '@/lib/supabase/server'
 import { risquesActifs } from '@/lib/anamnese'
@@ -126,6 +127,12 @@ export default async function DossierPage({ params }: Props) {
           )}
           {patient.chronic_conditions && <div><span className="text-orange-600 font-medium">Antécédents :</span> {patient.chronic_conditions}</div>}
           {patient.current_treatments && <div><span className="text-blue-600 font-medium">Traitements en cours :</span> {patient.current_treatments}</div>}
+          {/* Le terrain dermatologique (v112) : seulement s'il est renseigné,
+              donc seulement chez un dermatologue — les autres fiches
+              s'impriment à l'identique. */}
+          {libellePhototype((patient as { phototype?: unknown }).phototype) && <div><span className="text-amber-700 font-medium">Phototype :</span> {libellePhototype((patient as { phototype?: unknown }).phototype)?.replace(/^Phototype /, '')}</div>}
+          {(patient as { antecedents_dermato?: string | null }).antecedents_dermato && <div><span className="text-orange-600 font-medium">Antécédents dermatologiques :</span> {(patient as { antecedents_dermato?: string | null }).antecedents_dermato}</div>}
+          {(patient as { traitements_anterieurs?: string | null }).traitements_anterieurs && <div><span className="text-blue-600 font-medium">Traitements déjà essayés :</span> {(patient as { traitements_anterieurs?: string | null }).traitements_anterieurs}</div>}
           {patient.notes && <div><span className="text-gray-500 font-medium">Notes :</span> {patient.notes}</div>}
         </div>
 

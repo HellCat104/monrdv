@@ -13,7 +13,7 @@
 import { notFound, redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { canAccess } from '@/lib/plan'
-import { isGastroDoctor, specialitesDu } from '@/types'
+import { isGastroDoctor, isDermatoDoctor, specialitesDu } from '@/types'
 import { aDesModeles, categoriesModeles } from '@/lib/ordonnance'
 import ModelesClient from './ModelesClient'
 
@@ -40,6 +40,8 @@ export default async function PageModeles() {
       // (coloscopie). Les montrer au dentiste lui donnerait un onglet qui ne
       // se remplira jamais.
       preparations={isGastroDoctor(specialites)}
+      // Les modèles de consultation : la dermatologie seulement (phase 3).
+      consultations={isDermatoDoctor(specialites)}
     />
   )
 }
