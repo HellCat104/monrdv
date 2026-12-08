@@ -84,7 +84,7 @@ export function critereDuFiltre(filtre: FiltreJournal): CritereFiltre {
     case 'odontogramme':
       return { entites: ['odontogramme', 'parodontie'] }
     case 'plans':
-      return { entites: ['plan_traitement', 'ligne_plan', 'acte', 'orthodontie', 'visite_ortho', 'prothese_labo', 'feuille_soins'] }
+      return { entites: ['plan_traitement', 'ligne_plan', 'acte', 'orthodontie', 'visite_ortho', 'prothese_labo', 'feuille_soins', 'produit_acte', 'protocole', 'seance'] }
     case 'documents':
       return { entites: ['document', 'certificat', 'consentement_photo'] }
     default:
@@ -191,6 +191,9 @@ const ENTITES: Record<string, string> = {
   feuille_soins: 'Feuille de soins',
   lesion: 'Lésion suivie (cartographie)',
   consentement_photo: 'Consentement à la photographie',
+  produit_acte: 'Produit utilisé pendant un acte',
+  protocole: 'Protocole de soins',
+  seance: 'Séance de protocole',
 }
 
 export function libelleEntite(entite: string): string {
@@ -376,6 +379,33 @@ const CHAMPS: Record<string, string> = {
   consentement_id: 'Consentement',
   miniature_path: 'Vignette',
   lesion_id: 'Lésion',
+  // Actes et protocoles dermatologiques (v116)
+  type_acte: 'Type d’acte',
+  categorie_acte: 'Catégorie (médical / esthétique)',
+  indication: 'Indication',
+  localisation: 'Localisation',
+  compte_rendu: 'Compte rendu',
+  cout: 'Coût de revient',
+  ajoute_au_rdv_le: 'Prix ajouté au rendez-vous le',
+  motif_annulation: 'Motif de l’annulation',
+  acte_id: 'Acte',
+  article_id: 'Article du stock',
+  nom: 'Nom',
+  lot: 'Numéro de lot',
+  peremption: 'Péremption',
+  quantite: 'Quantité',
+  unite: 'Unité',
+  sortie_stock: 'Sorti du stock',
+  intitule: 'Intitulé',
+  frequence_jours: 'Intervalle (jours)',
+  date_debut: 'Date de début',
+  prix_convenu: 'Prix convenu',
+  observations: 'Observations',
+  motif_arret: 'Motif de l’arrêt',
+  protocole_id: 'Protocole',
+  date_prevue: 'Date prévue',
+  realisee_le: 'Réalisée le',
+  observation: 'Observation',
 }
 
 /** « teeth.16 » → « Dent 16 » ; une colonne inconnue garde son nom. */

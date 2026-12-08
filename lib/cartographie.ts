@@ -435,6 +435,8 @@ export interface PhotoClinique {
   zone: string | null
   lesion_id: string | null
   consultation_id: string | null
+  /** Acte pendant lequel la photo a été prise (v116 ; absent avant). */
+  acte_id?: string | null
   legende: string | null
   mesure: string | null
   annotations: Repere[] | null

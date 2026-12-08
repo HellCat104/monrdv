@@ -63,8 +63,9 @@ export async function GET() {
   const [
     aptRes, presRes, certRes, notesRes, vitalsRes, docsRes, recallsRes,
     dentRes, histRes, devisRes, versRes, packsRes, lesionsRes, consentRes, photosRes,
+    actesDermRes, produitsRes, protocolesRes, seancesRes,
   ] = patientIds.length === 0
-    ? [vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide]
+    ? [vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide]
     : await Promise.all([
       adminDb.from('appointments')
         .select('id, date, time, status, notes, created_at, doctor:doctors(name, specialty)')
@@ -123,6 +124,20 @@ export async function GET() {
       adminDb.from('patient_documents')
         .select('id, date_examen, vue, zone, legende, mesure, created_at')
         .in('patient_id', patientIds).eq('categorie', 'photo_clinique').order('date_examen', { ascending: false }),
+      // Actes et protocoles dermatologiques (v116). Requêtes à part, comme
+      // ci-dessus : sans la migration, une liste vide et rien d'autre.
+      adminDb.from('actes_patient')
+        .select('id, date_acte, libelle, type_acte, categorie_acte, indication, localisation, description, compte_rendu, prix, statut, motif_annulation, created_at')
+        .in('patient_id', patientIds).not('type_acte', 'is', null).order('date_acte', { ascending: false }),
+      adminDb.from('acte_produits')
+        .select('acte_id, nom, lot, peremption, quantite, unite, retire_le, motif_retrait, created_at')
+        .in('patient_id', patientIds).order('created_at', { ascending: true }),
+      adminDb.from('protocoles_dermato')
+        .select('id, intitule, type_acte, categorie_acte, indication, localisation, frequence_jours, date_debut, prix_convenu, observations, statut, motif_arret, created_at')
+        .in('patient_id', patientIds).order('date_debut', { ascending: false }),
+      adminDb.from('seances_protocole')
+        .select('protocole_id, numero, date_prevue, statut, acte_id, realisee_le, observation, motif_annulation')
+        .in('patient_id', patientIds).order('numero', { ascending: true }),
     ])
 
   return NextResponse.json({
@@ -143,6 +158,10 @@ export async function GET() {
     lesions_cutanees_suivies: lesionsRes.data ?? [],
     consentements_photographie: consentRes.data ?? [],
     photographies_cliniques: photosRes.data ?? [],
+    actes_dermatologiques: actesDermRes.data ?? [],
+    produits_utilises_pendant_les_actes: produitsRes.data ?? [],
+    protocoles_de_soins: protocolesRes.data ?? [],
+    seances_des_protocoles: seancesRes.data ?? [],
   })
 }
 
@@ -336,6 +355,9 @@ export async function DELETE() {
       'care_sheets',           // les feuilles de soins (leurs actes en cascade)
       'lab_works',             // les travaux de prothèse ; la DÉPENSE reste
       'whatsapp_conversations',// les échanges (leurs messages en cascade)
+      'acte_produits',         // les produits tracés des actes dermatologiques (v116)
+      'seances_protocole',     // les séances des protocoles (v116)
+      'protocoles_dermato',    // les protocoles dermatologiques (v116) — avant les actes
       'actes_patient',         // le registre des actes dentaires (v101) — oublié jusqu'ici
       'lesions_cutanees',      // la cartographie dermatologique (v114)
       'consentements_photo',   // les consentements à la photographie (v114)

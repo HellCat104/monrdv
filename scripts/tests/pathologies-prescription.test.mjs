@@ -289,7 +289,9 @@ test('14 pathologies couvertes par des trames ; des questions, jamais des répon
 test('migration v115 : additive, pas de droit de suppression, RLS active', () => {
   const sql = lire('supabase/migration_v115_pathologies_scores_surveillance.sql')
   const actif = sql.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n')
-  assert.ok(!/drop\s+table|drop\s+column|delete\s+from|truncate/i.test(actif), 'rien de destructif hors commentaires')
+  assert.ok(!/drop\s+table|drop\s+column|delete\s+from|^\s*truncate\b/im.test(actif), 'rien de destructif hors commentaires')
+  assert.match(actif, /revoke all on public\.plans_surveillance from anon/)
+  assert.match(actif, /revoke delete, truncate, references, trigger on public\.plans_surveillance from authenticated/)
   assert.match(actif, /grant select, insert, update on public\.plans_surveillance to authenticated/)
   assert.ok(!/grant[^;]*delete[^;]*to authenticated/i.test(actif))
   assert.match(actif, /enable row level security/i)

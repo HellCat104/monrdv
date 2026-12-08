@@ -20,6 +20,8 @@ import DentalChart from '@/components/dashboard/DentalChart'
 import ImagerieDentaire from '@/components/dashboard/ImagerieDentaire'
 import CartographieDermato from '@/components/dermato/CartographieDermato'
 import PhotosDermato, { type DemandePhotos } from '@/components/dermato/PhotosDermato'
+import ActesDermato from '@/components/dermato/ActesDermato'
+import ProtocolesDermato from '@/components/dermato/ProtocolesDermato'
 import { estPhotoClinique } from '@/lib/cartographie'
 import { dentsAvecImage as calculerDentsAvecImage, type ImageDentaire } from '@/lib/imagerie'
 import AnamneseDentaire from '@/components/dashboard/AnamneseDentaire'
@@ -63,7 +65,7 @@ import { BLOOD_GROUPS, MUTUELLES_MAROC, PAYMENT_METHOD_LABELS, RECALL_OUVERTS, i
   type Patient, type Appointment, type AppointmentStatus, type AppointmentAttendance, type ConsultationNote, type Prescription, type Recall, type PatientDocument, type VitalSign, type VitalDef, type SessionPackage } from '@/types'
 import { ArrowLeft, Phone, Mail, MapPin, CreditCard, ShieldCheck, Save, Check, Plus, X, BellRing,
   Pill, FileText, Paperclip, Download, Trash2, Activity, HeartPulse, Printer, RefreshCw, Calendar, Users, Ticket,
-  Pencil, Wallet, AlertTriangle, History, UserRound, FileSignature, ChevronDown, Syringe, FlaskConical, ScrollText, Sun, Camera, LocateFixed } from 'lucide-react'
+  Pencil, Wallet, AlertTriangle, History, UserRound, FileSignature, ChevronDown, Syringe, FlaskConical, ScrollText, Sun, Camera, LocateFixed, Repeat } from 'lucide-react'
 import HistoriqueModifications from '@/components/dashboard/HistoriqueModifications'
 import DemandeMotif from '@/components/shared/DemandeMotif'
 import {
@@ -76,10 +78,10 @@ import { motsRecherche, filtreMot } from '@/lib/recherche-patient'
 
 const DOC_BUCKET = 'patient-documents'
 
-type Onglet = 'suivi' | 'soins' | 'argent' | 'dossier' | 'infos' | 'chronologie' | 'historique' | 'cartographie' | 'photos'
+type Onglet = 'suivi' | 'soins' | 'argent' | 'dossier' | 'infos' | 'chronologie' | 'historique' | 'cartographie' | 'photos' | 'actes' | 'protocoles'
 
 /** Les onglets qu'une adresse peut ouvrir d'emblée (lien depuis une consultation). */
-const ONGLETS_DIRECTS: Onglet[] = ['cartographie', 'photos']
+const ONGLETS_DIRECTS: Onglet[] = ['cartographie', 'photos', 'actes', 'protocoles']
 
 // Une couleur par nature d'événement : la chronologie se parcourt à l'œil
 // avant de se lire, et c'est la pastille qui guide.
@@ -946,6 +948,8 @@ export default function PatientDossier({
       ? [
           { cle: 'cartographie' as Onglet, titre: 'Cartographie', icone: <LocateFixed className="h-4 w-4" /> },
           { cle: 'photos' as Onglet, titre: 'Photos', icone: <Camera className="h-4 w-4" /> },
+          { cle: 'actes' as Onglet, titre: 'Actes', icone: <Syringe className="h-4 w-4" /> },
+          { cle: 'protocoles' as Onglet, titre: 'Protocoles', icone: <Repeat className="h-4 w-4" /> },
         ]
       : []),
     // « Infos patient » : l'état civil, la couverture, la fusion des doublons
@@ -1508,6 +1512,17 @@ export default function PatientDossier({
               demande={demandePhotos}
               retourIci={`/patients/${patient.id}?onglet=photos`}
             />
+          )}
+          {onglet === 'actes' && estDermato && (
+            <ActesDermato
+              patientId={patient.id}
+              doctorId={doctorId}
+              retourIci={`/patients/${patient.id}?onglet=actes`}
+              onPhotos={(acteId, action) => { setDemandePhotos((d) => ({ lesionId: '', acteId, action, n: (d?.n ?? 0) + 1 })); setOnglet('photos') }}
+            />
+          )}
+          {onglet === 'protocoles' && estDermato && (
+            <ProtocolesDermato patientId={patient.id} doctorId={doctorId} />
           )}
 
           {onglet === 'suivi' && (

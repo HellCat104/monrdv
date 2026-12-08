@@ -55,7 +55,8 @@ interface ConsultationCourte { id: string; date_consultation: string | null; mot
 
 const aujourdhui = () => new Date().toLocaleDateString('en-CA')
 
-export interface DemandePhotos { lesionId: string; action: 'voir' | 'photographier'; n: number }
+/** Venue de la cartographie (une lésion) ou de l'onglet Actes (un acte, v116). */
+export interface DemandePhotos { lesionId: string; action: 'voir' | 'photographier'; n: number; acteId?: string }
 
 export default function PhotosDermato({
   patientId, doctorId, demande = null, retourIci,
@@ -78,6 +79,7 @@ export default function PhotosDermato({
 
   const [filtreLesion, setFiltreLesion] = useState('')
   const [filtreZone, setFiltreZone] = useState('')
+  const [filtreActe, setFiltreActe] = useState('')
   const [nbAffichees, setNbAffichees] = useState(PAR_PAGE)
   const [urls, setUrls] = useState<Record<string, string>>({})
   const signeesLe = useRef<Record<string, number>>({})
@@ -91,6 +93,7 @@ export default function PhotosDermato({
   const [consentARetirer, setConsentARetirer] = useState<ConsentementPhoto | null>(null)
   const [depotOuvert, setDepotOuvert] = useState(false)
   const [depotLesion, setDepotLesion] = useState('')
+  const [depotActe, setDepotActe] = useState('')
 
   const charger = useCallback(async () => {
     const [p, c, l, k] = await Promise.all([
@@ -118,8 +121,8 @@ export default function PhotosDermato({
   // Venue de la cartographie.
   useEffect(() => {
     if (!demande) return
-    if (demande.action === 'voir') { setFiltreLesion(demande.lesionId); setFiltreZone('') }
-    else { setDepotLesion(demande.lesionId); setDepotOuvert(true) }
+    if (demande.action === 'voir') { setFiltreLesion(demande.lesionId); setFiltreZone(''); setFiltreActe(demande.acteId ?? '') }
+    else { setDepotLesion(demande.lesionId); setDepotActe(demande.acteId ?? ''); setDepotOuvert(true) }
   }, [demande])
 
   const actif = useMemo(() => consentementActif(consentements), [consentements])
@@ -127,7 +130,8 @@ export default function PhotosDermato({
   const retirees = useMemo(() => photos.filter((p) => !!p.archive_le), [photos])
   const filtrees = useMemo(() => trierPhotos(visibles.filter((p) =>
     (!filtreLesion || p.lesion_id === filtreLesion)
-    && (!filtreZone || `${p.vue}|${p.zone}` === filtreZone))), [visibles, filtreLesion, filtreZone])
+    && (!filtreActe || p.acte_id === filtreActe)
+    && (!filtreZone || `${p.vue}|${p.zone}` === filtreZone))), [visibles, filtreLesion, filtreActe, filtreZone])
   const affichees = useMemo(() => filtrees.slice(0, nbAffichees), [filtrees, nbAffichees])
   const lesionDe = useCallback((id: string | null) => (id ? lesions.find((l) => l.id === id) ?? null : null), [lesions])
   const zonesPresentes = useMemo(() => {
@@ -239,9 +243,9 @@ export default function PhotosDermato({
         depotOuvert ? (
           <DepotPhotos
             patientId={patientId} doctorId={doctorId} consentement={actif} lesions={lesions} consultations={consultations}
-            lesionInitiale={depotLesion}
+            lesionInitiale={depotLesion} acteId={depotActe}
             onAjout={(p) => setPhotos((prev) => [{ ...p, annotations: reperesValides(p.annotations) }, ...prev])}
-            onFermer={() => { setDepotOuvert(false); setDepotLesion('') }}
+            onFermer={() => { setDepotOuvert(false); setDepotLesion(''); setDepotActe('') }}
           />
         ) : (
           <Button type="button" onClick={() => setDepotOuvert(true)}><Plus className="h-4 w-4 mr-1" /> Ajouter des photos</Button>
@@ -277,6 +281,13 @@ export default function PhotosDermato({
             <Button type="button" size="sm" disabled={selection.length !== 2} onClick={() => { setComparaison([selection[0], selection[1]]); setModeComparer(false); setSelection([]) }}>
               Comparer côte à côte
             </Button>
+          </div>
+        )}
+
+        {filtreActe && (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-gray-600">
+            <span>Photos rattachées à un <strong>acte</strong> (onglet Actes).</span>
+            <button className="underline" onClick={() => { setFiltreActe(''); setFiltreLesion('') }}>Voir toutes les photos</button>
           </div>
         )}
 
@@ -548,9 +559,11 @@ function FormulaireConsentement({ patientId, doctorId, retourIci, dejaRetire, on
 
 // ── Le dépôt ────────────────────────────────────────────────────────────────
 
-function DepotPhotos({ patientId, doctorId, consentement, lesions, consultations, lesionInitiale, onAjout, onFermer }: {
+function DepotPhotos({ patientId, doctorId, consentement, lesions, consultations, lesionInitiale, acteId = '', onAjout, onFermer }: {
   patientId: string; doctorId: string; consentement: ConsentementPhoto
   lesions: LesionSuivie[]; consultations: ConsultationCourte[]; lesionInitiale: string
+  /** Photos prises pendant un acte (v116) : rattachées à cet acte. */
+  acteId?: string
   onAjout: (p: PhotoClinique) => void; onFermer: () => void
 }) {
   const supabase = useMemo(() => createClient(), [])
@@ -623,6 +636,8 @@ function DepotPhotos({ patientId, doctorId, consentement, lesions, consultations
           vue, zone: zo, lesion_id: lesionId || null, consultation_id: consultationId || null,
           legende: legende.trim() || null, mesure: mesure.trim() || null,
           annotations: [], sensible, consentement_id: consentement.id,
+          // La colonne n'existe qu'avec v116 : on ne l'envoie que si l'on vient d'un acte.
+          ...(acteId ? { acte_id: acteId } : {}),
         }).select().single()
         // L'enregistrement refusé (quota, consentement retiré entre-temps) :
         // les deux fichiers sont orphelins, on les retire du dépôt.

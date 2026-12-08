@@ -11,7 +11,7 @@ Fichier de suivi du chantier « module Dermatologie complet ». Mis à jour à l
 | 3 | Consultation dermatologique | Validée et mise en ligne le 8 déc. 2026 (v113 passée) |
 | 4 | Cartographie corporelle et photographies | Validée et mise en ligne le 8 déc. 2026 (v114 passée, commit 76ed56f) |
 | 5 | Pathologies, scores validés, prescription | Validée et mise en ligne le 8 déc. 2026 (v115 donnée) |
-| 6 | Actes, protocoles et séances | — |
+| 6 | Actes, protocoles et séances | Validée et mise en ligne le 8 déc. 2026 (v116 passée) |
 | 7 | Biopsies et examens | — |
 | 8 | Stocks et finances | — |
 | 9 | Secrétariat et automatisations | — |
@@ -301,6 +301,35 @@ Colonnes `diagnostics_cim` et `scores` sur `consultations` (listes de 20 au plus
 - Navigateur (aperçu fictif, supprimé) : PASI complet = 30,4 et incomplet sans valeur ; codage CIM-11 (principal / secondaire) ; recherche de médicament, ligne composée, ajout et favori ; création d’un plan (6 semaines = 42 j) et erreurs ; application d’un plan (étapes passées signalées, rappel créé) ; évolution PASI −87,2 % → PASI 75 ; téléphone 375 px sans défilement horizontal ; bac à sable du généraliste inchangé.
 - Non vérifié : parcours connecté réel (recherche de médicaments authentifiée, rappels en base) — à faire sur le compte de test après la v115.
 
+## Phase 6 — Actes, protocoles et séances (8 déc. 2026)
+
+Arbitrages d’Asmaa (8 déc. 2026) : **protocoles = module séparé** (les forfaits de séances restent inchangés) ; **les produits utilisés sortent du stock** (stock négatif toujours accepté) ; **paiement par l’encaissement existant** (le prix de l’acte s’ajoute au montant dû du rendez-vous).
+
+| Section de la mission | Réalisation | Où |
+|---|---|---|
+| H. Actes | Onglet « Actes » du dossier (dermatologues seuls) : cryothérapie, électrocoagulation, peeling, laser, injection, microneedling, biopsie, petite chirurgie, autre ; catégorie médical / esthétique. Indication, localisation ou lésion suivie (cartographie), consultation liée, description, compte rendu, prix, coût de revient. Filtre par type. **Pas de suppression** : annulation avec motif (journal). Registre commun `actes_patient` réutilisé (rien reconstruit). | `ActesDermato`, `lib/actes-dermato.ts` |
+| H. Compte rendu d’acte | Document imprimable / PDF, même en-tête que les autres documents ; rubriques vides absentes. | `/dermato/acte/cr/[id]` |
+| H. Avant / après | « Photographier » depuis l’acte (photos rattachées à l’acte, consentement de la phase 4 exigé) et « Voir » les photos de l’acte dans l’onglet Photos (comparaison existante). | `PhotosDermato` (prop `acteId` de la demande) |
+| I. Protocoles et séances | Onglet « Protocoles » : création (type, intitulé, nombre de séances, intervalle, date de début, prix convenu) → séances datées. Vue synthèse (avancement, prochaine séance, retards, prix convenu / facturé / reste) et vue chronologique. Réaliser une séance = enregistrer son acte (prérempli) ; annuler avec motif / rétablir ; reprogrammer ; ajouter une séance ; arrêter avec motif / reprendre ; observations. Terminé automatiquement quand plus rien n’est prévu. | `ProtocolesDermato` |
+| K. Traçabilité des produits | Produits d’un acte : article du stock (sortie de stock automatique, motif sans nom de patient) ou nom libre ; lot, péremption (alerte « périmé » / « moins de 30 jours »), quantité. Retrait avec motif → retour en stock. Coût des produits au prix d’achat affiché. Lots et stock complet : phase 8. | `acte_produits`, fonctions `acte_ajouter_produit` / `acte_retirer_produit` |
+| Paiement | Statut lu sur le rendez-vous (à encaisser, réglé en partie, réglé) ; bouton « Ajouter X DH au rendez-vous » : une seule fois (verrou en base), refusé si le rendez-vous est déjà facturé ou réglé sur devis ; la secrétaire encaisse comme aujourd’hui. | `ajouterPrixAuRdv` |
+
+Robustesse : double réalisation d’une séance (deux écrans) refusée proprement ; protocole modifié ailleurs → rien n’est écrasé (verrou optimiste) ; annuler l’acte d’une séance la rend « prévue » ; références (lésion, consultation, rendez-vous, document) vérifiées en base comme appartenant au même dossier.
+
+Données du patient : export (droit d’accès) complété des actes, produits, protocoles et séances ; effacement (loi 09-08) complété dans le bon ordre. Journal : entités « Produit utilisé pendant un acte », « Protocole de soins », « Séance de protocole » (filtre Plans de traitement) et libellés des nouveaux champs.
+
+### Migration v116 (additive)
+
+11 colonnes sur `actes_patient` (NULL pour les dentistes) ; tables `acte_produits` (lecture seule côté cabinet, écritures par fonctions), `protocoles_dermato`, `seances_protocole` (sans DELETE ; droits anon retirés, droits superflus retirés) ; `patient_documents.acte_id` ; règle de suppression des actes restreinte aux actes non dermatologiques. Aucune donnée réécrite. Vérification attendue : **11 / 3 / 7 / 7 / 4**. Retour arrière en fin de fichier. Sans elle : les deux onglets l’annoncent, le reste du dossier fonctionne.
+
+### Tests
+
+- 248 tests unitaires (19 nouveaux : types alignés sur la base, montants, saisie, ligne écrite, péremption, coût des produits, statuts de paiement, nouveau montant dû, compte rendu, dates des séances sans glissement de fuseau, état d’un protocole, séance ajoutée, bornes, libellés, messages d’erreur, journal, migration additive et droits, branchements réservés aux dermatologues, ordre de l’effacement).
+- v116 rejouée sur base jetable : 64 vérifications (règles, droits, double réalisation, stock, annulation, effacement).
+- Types et compilation complète : réussis.
+- Navigateur (aperçu fictif, supprimé) : liste et filtres, détail d’un acte (produits, alerte, coût, paiement), ajout au rendez-vous (300 + 300 = 600 DH), formulaire ; protocole (25 %, séance en retard, prix convenu / reste), réalisation préremplie d’une séance, vue chronologique, aperçu des dates à la création ; téléphone 375 px sans défilement horizontal.
+- Non vérifié : parcours connecté réel (à faire sur le compte de test après la v116).
+
 ---
 
 ## Décisions architecturales
@@ -322,6 +351,7 @@ Réponses d’Asmaa aux questions G (7 déc. 2026) :
 - Phase 3 : voir sa section.
 - Phase 4 : voir sa section.
 - Phase 5 : voir sa section.
+- Phase 6 : voir sa section.
 
 ## Problèmes connus
 
@@ -332,6 +362,7 @@ Voir E.
 - Ouvrir le Cabinet complet aux dermatologues concernés (administration).
 - Phase 4 : trancher la présence des photos dans l’export du dossier par le médecin.
 - Phase 5 : confirmer le passage de la v115 ; parcours connecté sur le compte de test. Le point 2 des décisions (CIM-10) est remplacé par la CIM-11 (arbitrage du 8 déc. 2026).
+- Phase 6 : parcours connecté sur le compte de test (v116 passée le 8 déc. 2026).
 - Existant hors périmètre : l’export des données du patient (droit d’accès) ne contient pas les consultations structurées, toutes branches ; reprise par `?id=` qui détache la consultation de son rendez-vous en gastro et chez le généraliste.
 - Faille 6 (quota) à planifier.
 - Phases 1 à 10 ; questions G en attente.

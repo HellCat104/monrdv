@@ -136,6 +136,11 @@ create index if not exists idx_plans_surveillance_medecin
 -- suppression : un plan s'archive.
 grant select, insert, update on public.plans_surveillance to authenticated;
 grant all on public.plans_surveillance to service_role;
+-- Constaté le 8 déc. 2026 : les privilèges par défaut du projet donnent
+-- encore TOUT à anon et authenticated sur une table neuve (vérification :
+-- 7 droits au lieu de 3). On retire explicitement ce qui n'est pas voulu.
+revoke all on public.plans_surveillance from anon;
+revoke delete, truncate, references, trigger on public.plans_surveillance from authenticated;
 
 alter table public.plans_surveillance enable row level security;
 
