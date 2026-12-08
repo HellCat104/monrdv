@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { MOTIFS_DERMATO, NOMBRE_MOTIFS_DERMATO } from './motifs-dermato.js'
-import { MOTIFS_DENTAIRES, motifsAInstaller, couleurDeLaFamille } from './motifs-dentaires.js'
+import { MOTIFS_DENTAIRES, motifsAInstaller, couleurDeLaFamille, grouperParFamille } from './motifs-dentaires.js'
 
 test('catalogue dermatologique : court, coloré, sans doublon, sans tarif', () => {
   assert.equal(NOMBRE_MOTIFS_DERMATO, MOTIFS_DERMATO.length)
@@ -40,4 +40,17 @@ test('poser le catalogue dermatologique : rejouable, rien d’écrasé, le denta
   assert.deepEqual(motifsAInstaller(tout, MOTIFS_DERMATO), [])
   // Sans second argument : le catalogue dentaire, comme avant.
   assert.equal(motifsAInstaller([]).length, MOTIFS_DENTAIRES.flatMap((f) => f.motifs).length)
+})
+
+test('liste des motifs : un motif dermato posé ne prend pas de titre qui répète son nom', () => {
+  const poses = MOTIFS_DERMATO.map((f) => ({ name: f.motifs[0].nom, categorie: f.nom }))
+  const groupes = grouperParFamille([...poses, { name: 'Mon motif', categorie: null }])
+  assert.equal(groupes.length, 1)
+  assert.equal(groupes[0][0], '')
+  assert.deepEqual(groupes[0][1].slice(0, poses.length).map((m) => m.name), poses.map((m) => m.name))
+  // Le dentaire, inchangé : ses huit en tête, sans titre.
+  const dent = MOTIFS_DENTAIRES.map((f) => ({ name: f.motifs[0].nom, categorie: f.nom }))
+  const g2 = grouperParFamille(dent)
+  assert.equal(g2.length, 1)
+  assert.deepEqual(g2[0][1].map((m) => m.name), dent.map((m) => m.name))
 })

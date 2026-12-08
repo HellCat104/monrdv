@@ -54,6 +54,7 @@
 
 import { COULEURS_MOTIF } from '@/lib/motifs-couleurs'
 import { acteParCode, type ActeDentaire } from '@/lib/actes-dentaires'
+import { MOTIFS_DERMATO } from '@/lib/motifs-dermato'
 
 export interface MotifPret {
   /** Le libellé tel qu'il s'affichera dans l'agenda. */
@@ -324,7 +325,8 @@ export function grouperParFamille<T extends { categorie?: string | null }>(
   // Les huit motifs d'aujourd'hui sont chacun LEUR propre famille : un titre
   // « Soins » au-dessus du seul motif « Soins » ne range rien. Ils forment
   // donc un seul groupe sans titre, en tête, dans l'ordre du catalogue.
-  const huit = new Map(MOTIFS_DENTAIRES.map((f, i) => [f.nom, i]))
+  // Même règle pour le catalogue dermatologique : un motif par famille.
+  const huit = new Map([...MOTIFS_DENTAIRES, ...MOTIFS_DERMATO].map((f, i) => [f.nom, i] as [string, number]).reverse())
   const enTete = types
     .filter((t) => huit.has((t.categorie ?? '').trim()))
     .sort((a, b) => huit.get((a.categorie ?? '').trim())! - huit.get((b.categorie ?? '').trim())!)

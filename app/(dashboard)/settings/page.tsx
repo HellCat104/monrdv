@@ -1468,8 +1468,9 @@ export default function SettingsPage() {
                       <p className="text-sm font-medium text-gray-800">Catalogue dermatologique</p>
                       <p className="text-xs text-gray-500 mt-0.5">
                         {NOMBRE_MOTIFS_DERMATO} motifs de rendez-vous courants, chacun dans sa couleur. Les
-                        séances de laser et la petite chirurgie se fixent au cabinet ; le reste s&apos;ouvre
-                        à la réservation en ligne. Aucun tarif n&apos;est posé : les honoraires sont les vôtres.
+                        consultations s&apos;ouvrent à la réservation en ligne ; les actes, le laser et les
+                        résultats d&apos;examens se fixent au cabinet. Aucun tarif n&apos;est posé : les
+                        honoraires sont les vôtres.
                       </p>
                       <div className="flex flex-wrap items-center gap-1.5 mt-2">
                         {MOTIFS_DERMATO.map((f) => {
