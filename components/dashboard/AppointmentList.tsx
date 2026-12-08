@@ -283,7 +283,13 @@ export function AppointmentList({ appointments, onStatusChange, onAttendanceChan
                     <Check className="h-3 w-3" /> Consultation terminée
                   </span>
                   {apt.amount_paid != null && (
-                    <span className="text-xs text-green-600 font-medium">{apt.amount_paid} DH{apt.payment_method ? ` · ${PAYMENT_METHOD_LABELS[apt.payment_method]}` : ''}</span>
+                    /* Un acompte se lit comme tel : payé/dû et le reste, en orange. */
+                    <span className={`text-xs font-medium ${paymentStatus(apt) === 'partial' ? 'text-orange-600' : 'text-green-600'}`}>
+                      {paymentStatus(apt) === 'partial'
+                        ? `${apt.amount_paid}/${apt.amount_due} DH · reste ${(apt.amount_due ?? 0) - apt.amount_paid} DH`
+                        : `${apt.amount_paid} DH`}
+                      {apt.payment_method ? ` · ${PAYMENT_METHOD_LABELS[apt.payment_method]}` : ''}
+                    </span>
                   )}
                 </div>
                 <p className="text-xs text-gray-400 mt-0.5 flex items-center gap-1">

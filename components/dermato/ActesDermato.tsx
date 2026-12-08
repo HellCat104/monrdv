@@ -556,6 +556,8 @@ function ProduitsActe({ acte, produits, articles, onAjoute, onRetirer }: {
   // Article suivi par lots (v118) : le lot vient du stock, pas d'une saisie.
   const parLots = !!article?.suivi_lots
   const [lots, setLots] = useState<LotCourt[]>([])
+  // Tant que les lots arrivent, on ne dit pas « aucun lot » : on le dirait à tort.
+  const [lotsEtat, setLotsEtat] = useState<'chargement' | 'pret' | 'erreur'>('pret')
   const [lotStock, setLotStock] = useState('')
   // Stock insuffisant : la sortie attend une confirmation motivée.
   const [insuffisant, setInsuffisant] = useState<string | null>(null)
@@ -567,13 +569,15 @@ function ProduitsActe({ acte, produits, articles, onAjoute, onRetirer }: {
 
   useEffect(() => {
     setLotStock(''); setLots([])
-    if (!articleId || !parLots) return
+    if (!articleId || !parLots) { setLotsEtat('pret'); return }
+    setLotsEtat('chargement')
     let annule = false
     supabase.from('stock_lots').select('id, numero, peremption, quantite, prix_achat')
       .eq('article_id', articleId).gt('quantite', 0)
       .order('peremption', { ascending: true, nullsFirst: false }).order('recu_le', { ascending: true })
-      .then(({ data }) => {
+      .then(({ data, error }) => {
         if (annule) return
+        setLotsEtat(error ? 'erreur' : 'pret')
         setLots(((data ?? []) as LotCourt[]).map((l) => ({ ...l, quantite: Number(l.quantite), prix_achat: l.prix_achat === null ? null : Number(l.prix_achat) })))
       })
     return () => { annule = true }
@@ -654,7 +658,9 @@ function ProduitsActe({ acte, produits, articles, onAjoute, onRetirer }: {
               <label className="block text-xs font-medium text-gray-600 sm:col-span-2">Lot du stock
                 <select className={champ} value={lotStock} onChange={(e) => setLotStock(e.target.value)}>
                   <option value="">
-                    {lots.length > 0
+                    {lotsEtat === 'chargement' ? 'Chargement des lots…'
+                      : lotsEtat === 'erreur' ? 'Lots indisponibles — réessayez'
+                      : lots.length > 0
                       ? `Automatique — le plus proche de la péremption (lot ${lots[0].numero}${lots[0].peremption ? `, pér. ${formatDateShort(lots[0].peremption)}` : ''})`
                       : 'Aucun lot en stock'}
                   </option>
@@ -702,7 +708,7 @@ function ProduitsActe({ acte, produits, articles, onAjoute, onRetirer }: {
           ) : (
             <div className="flex justify-end gap-2">
               <Button type="button" size="sm" variant="outline" onClick={() => { reinitialiser(); setOuvert(false) }} disabled={envoi}>Annuler</Button>
-              <Button type="button" size="sm" onClick={() => ajouter()} disabled={envoi}>{envoi ? '…' : 'Ajouter le produit'}</Button>
+              <Button type="button" size="sm" onClick={() => ajouter()} disabled={envoi || lotsEtat === 'chargement'}>{envoi ? '…' : 'Ajouter le produit'}</Button>
             </div>
           )}
         </div>

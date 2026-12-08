@@ -867,7 +867,11 @@ export default function PatientDossier({
   // ── Dérivés (colonne droite) ──
   const now = getNowInMaroc()
   const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-  const nextApt = appts.filter((a) => a.date >= todayStr && a.status !== 'cancelled').sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0]
+  // La prochaine visite est une visite À VENIR : une consultation du jour déjà
+  // terminée (patient parti) ou un patient marqué absent n'en est plus une.
+  const nextApt = appts.filter((a) => a.date >= todayStr && a.status !== 'cancelled'
+    && a.queue_status !== 'parti' && a.attendance !== 'absent')
+    .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0]
   const totalPaid = appts.reduce((s, a) => s + (a.amount_paid ?? 0), 0)
   const totalDue = appts.reduce((s, a) => s + (a.amount_due != null && (a.amount_paid ?? 0) < a.amount_due ? a.amount_due - (a.amount_paid ?? 0) : 0), 0)
   const billed = appts.filter((a) => a.amount_paid != null || a.amount_due != null)

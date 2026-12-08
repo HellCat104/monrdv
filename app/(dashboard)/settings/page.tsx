@@ -16,12 +16,13 @@ import {
 } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import type { Doctor, WorkingHours, DaySchedule, ConsultationType } from '@/types'
-import { DAY_NAMES_FR, DAY_ORDER, DEFAULT_WORKING_HOURS, SPECIALITES_LIST, VILLES_MAROC, VITAL_DEFS, resolveEnabledVitals, type VitalDef } from '@/types'
+import { DAY_NAMES_FR, DAY_ORDER, DEFAULT_WORKING_HOURS, SPECIALITES_LIST, VILLES_MAROC, VITAL_DEFS, resolveEnabledVitals, isDermatoDoctor, type VitalDef } from '@/types'
 import { COULEURS_MOTIF, couleurMotif, colonneCouleurAbsente } from '@/lib/motifs-couleurs'
 import {
   MOTIFS_DENTAIRES, NOMBRE_MOTIFS_DENTAIRES, motifsAInstaller, couleurDeLaFamille,
-  grouperParFamille,
+  grouperParFamille, type FamilleMotifs,
 } from '@/lib/motifs-dentaires'
+import { MOTIFS_DERMATO, NOMBRE_MOTIFS_DERMATO } from '@/lib/motifs-dermato'
 import { Settings, Clock, Copy, Check, ExternalLink, Camera, MapPin, CalendarOff, Plus, Trash2, ListChecks, Activity, X, KeyRound, Eye, EyeOff, AlertTriangle, Paperclip, Layers } from 'lucide-react'
 import type { BlockedDate } from '@/types'
 import { LogoCabinet } from '@/components/dashboard/LogoCabinet'
@@ -157,6 +158,8 @@ export default function SettingsPage() {
   // Le catalogue d'actes est une affaire de dentiste : lui seul range ses
   // soins par catégorie et leur donne un code interne.
   const estDentiste = isDentalDoctor([doctor?.specialty, ...((doctor?.specialties as string[] | null) ?? [])])
+  // Le dermatologue a, lui aussi, sa courte liste de motifs prête à poser.
+  const estDermato = isDermatoDoctor([doctor?.specialty, ...((doctor?.specialties as string[] | null) ?? [])])
   const [typeLoading, setTypeLoading] = useState(false)
   // Constantes vitales suivies (clés VITAL_DEFS)
   const [enabledVitals, setEnabledVitals] = useState<string[]>([])
@@ -265,9 +268,9 @@ export default function SettingsPage() {
   //
   // Aucun tarif n'est écrit : les honoraires dentaires sont libres au Maroc, et
   // un prix proposé par le logiciel serait lu comme une référence.
-  async function handleInstallerCatalogue() {
+  async function handleInstallerCatalogue(catalogue: FamilleMotifs[]) {
     if (!doctor) return
-    const manquants = motifsAInstaller([...nomsMotifs, ...consultTypes])
+    const manquants = motifsAInstaller([...nomsMotifs, ...consultTypes], catalogue)
     if (manquants.length === 0) return
     setInstallation(true)
     const base = manquants.map((m) => ({
@@ -1437,7 +1440,53 @@ export default function SettingsPage() {
                       </div>
                       <div className="mt-2.5 flex items-center gap-2 flex-wrap">
                         <Button type="button" size="sm" variant="outline"
-                          onClick={handleInstallerCatalogue}
+                          onClick={() => handleInstallerCatalogue(MOTIFS_DENTAIRES)}
+                          disabled={installation || manquants.length === 0}>
+                          <Plus className="h-4 w-4 mr-1" />
+                          {installation ? 'Installation…'
+                            : manquants.length === 0 ? 'Catalogue déjà posé'
+                            : `Poser ${manquants.length} motif${manquants.length > 1 ? 's' : ''}`}
+                        </Button>
+                        <span className="text-[11px] text-gray-400">
+                          Rien n&apos;est écrasé : les motifs que vous avez déjà sont reconnus et laissés en place.
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )
+            })()}
+
+            {/* LE CATALOGUE DERMATOLOGIQUE PRÊT À POSER — dermatologues seulement. */}
+            {estDermato && (() => {
+              const manquants = motifsAInstaller([...nomsMotifs, ...consultTypes], MOTIFS_DERMATO)
+              return (
+                <div className="rounded-lg border border-dashed border-primary-300 bg-primary-50/40 px-3 py-3">
+                  <div className="flex items-start gap-2">
+                    <Layers className="h-4 w-4 text-primary-500 mt-0.5 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-gray-800">Catalogue dermatologique</p>
+                      <p className="text-xs text-gray-500 mt-0.5">
+                        {NOMBRE_MOTIFS_DERMATO} motifs de rendez-vous courants, chacun dans sa couleur. Les
+                        séances de laser et la petite chirurgie se fixent au cabinet ; le reste s&apos;ouvre
+                        à la réservation en ligne. Aucun tarif n&apos;est posé : les honoraires sont les vôtres.
+                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                        {MOTIFS_DERMATO.map((f) => {
+                          const c = couleurDeLaFamille(f)
+                          return (
+                            <span key={f.nom}
+                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] ${
+                                c ? `${c.fond} ${c.texte}` : 'bg-gray-100 text-gray-600'}`}>
+                              <span className={`h-1.5 w-1.5 rounded-full ${c?.point ?? 'bg-gray-400'}`} />
+                              {f.nom}
+                            </span>
+                          )
+                        })}
+                      </div>
+                      <div className="mt-2.5 flex items-center gap-2 flex-wrap">
+                        <Button type="button" size="sm" variant="outline"
+                          onClick={() => handleInstallerCatalogue(MOTIFS_DERMATO)}
                           disabled={installation || manquants.length === 0}>
                           <Plus className="h-4 w-4 mr-1" />
                           {installation ? 'Installation…'

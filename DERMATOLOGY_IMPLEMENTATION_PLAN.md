@@ -451,8 +451,15 @@ Voir E.
 - Ouvrir le Cabinet complet aux dermatologues concernés (administration).
 - Phase 4 : trancher la présence des photos dans l’export du dossier par le médecin.
 - Phase 5 : confirmer le passage de la v115 ; parcours connecté sur le compte de test. Le point 2 des décisions (CIM-10) est remplacé par la CIM-11 (arbitrage du 8 déc. 2026).
-- Phase 6 : parcours connecté sur le compte de test (v116 passée le 8 déc. 2026).
-- Phases 8 et 9 : parcours connecté sur le compte de test (sans e-mail réel à un patient).
+- Phases 5, 6, 8 et 9 : parcours connecté fait le 8 déc. 2026 (journée simulée sur le compte de test, 5 patients fictifs « ESSAI » sans e-mail). Six défauts relevés, CORRIGÉS le 8 déc. 2026 (non encore en ligne) :
+  - l’ordonnance ouverte depuis la consultation dermatologique est désormais rattachée au rendez-vous du jour (même chemin que l’ordonnance de l’agenda) ;
+  - le compte rendu imprimable retire les questions des trames restées sans réponse (`sansQuestionsVides`, lib/dermato.ts) ;
+  - un acompte s’affiche « payé/dû DH · reste X DH » en orange aussi sur la carte repliée d’une consultation terminée (agenda et dossier, toutes spécialités) ;
+  - le choix du lot affiche « Chargement des lots… » (et « Lots indisponibles » en cas d’échec) au lieu de « Aucun lot en stock », et l’ajout attend la fin du chargement ;
+  - le volet « Prochaine visite » ignore les rendez-vous du jour terminés (patient parti) et les absences ;
+  - Paramètres → Motifs : « Catalogue dermatologique » à poser d’un clic (8 motifs, sans tarif, rejouable), lib/motifs-dermato.ts.
+- Même rattachement manquant de l’ordonnance dans la consultation du généraliste et de la gastro : non touché (autres spécialités).
+- Existant : l’historique des RDV du dossier n’affiche pas le motif (pas de jointure du motif).
 - Existant hors périmètre : l’export des données du patient (droit d’accès) ne contient pas les consultations structurées, toutes branches ; reprise par `?id=` qui détache la consultation de son rendez-vous en gastro et chez le généraliste.
 - Faille 6 (quota) à planifier.
 - Phases 1 à 10 ; questions G en attente.

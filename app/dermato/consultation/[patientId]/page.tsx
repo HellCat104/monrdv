@@ -125,7 +125,7 @@ export default async function PageConsultationDermato({
 
   const apt = aptId ? `&apt=${aptId}` : ''
   const liensDocuments = [
-    { label: 'Ordonnance', href: `/ordonnance/patient/${patient.id}` },
+    { label: 'Ordonnance', href: aptId ? `/ordonnance/${aptId}` : `/ordonnance/patient/${patient.id}` },
     { label: 'Demande d’examen', href: `/certificat/nouveau/${patient.id}?famille=examen${apt}` },
     { label: 'Certificat', href: `/certificat/nouveau/${patient.id}?famille=certificat${apt}` },
     { label: 'Courrier au confrère', href: `/certificat/nouveau/${patient.id}?famille=courrier${apt}` },

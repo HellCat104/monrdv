@@ -512,6 +512,43 @@ export function phraseLesion(l: Lesion): string {
 
 // ── Le compte rendu, composé à partir de ce qui a été saisi ─────────────────
 
+/** Les questions des trames livrées (« Âge de début : »…), pour les
+ *  reconnaître dans le texte saisi. */
+const QUESTIONS_DES_TRAMES = new Set(
+  TRAMES_DERMATO.flatMap((t) => Object.values(t.champs).flatMap((v) => (v ?? '').split('\n')))
+    .map((l) => l.trim()).filter((l) => l.endsWith(':')).map((l) => l.slice(0, -1).trim()),
+)
+
+const estQuestionSeule = (l: string) => /^[^:\n]+:$/.test(l)
+const commenceParUneQuestion = (l: string) => {
+  const i = l.indexOf(':')
+  if (i <= 0) return false
+  // Une question de trame livrée, ou un intitulé « à la française » (espace
+  // avant les deux-points) — c'est ainsi que s'écrivent les trames.
+  return QUESTIONS_DES_TRAMES.has(l.slice(0, i).trim()) || (i <= 80 && l[i - 1] === ' ')
+}
+
+/** Retire d'un texte les questions de trame restées SANS réponse : une ligne
+ *  « Question : » suivie de rien, d'une autre question, ou d'une ligne qui
+ *  commence elle-même par une question. Une question suivie d'une réponse
+ *  libre à la ligne est gardée. Le compte rendu n'imprime que ce qui a été
+ *  dit. */
+export function sansQuestionsVides(texte: string): string {
+  const lignes = texte.split('\n').map((l) => l.replace(/\s+$/, ''))
+  const gardees: string[] = []
+  for (let i = 0; i < lignes.length; i++) {
+    const l = lignes[i].trim()
+    if (estQuestionSeule(l)) {
+      let j = i + 1
+      while (j < lignes.length && !lignes[j].trim()) j++
+      const suivante = j < lignes.length ? lignes[j].trim() : ''
+      if (!suivante || estQuestionSeule(suivante) || commenceParUneQuestion(suivante)) continue
+    }
+    gardees.push(lignes[i])
+  }
+  return gardees.join('\n').replace(/\n{3,}/g, '\n\n').trim()
+}
+
 export type BlocCompteRendu = { titre: string; texte: string }
 
 /** Le compte rendu de la consultation, bloc par bloc, dans l'ordre de
@@ -551,7 +588,7 @@ export function compteRenduDermato(
         else ls.forEach((l, i) => lignes.push(`Lésion ${i + 1} — ${phraseLesion(l)}`))
         continue
       }
-      const v = texte(r.cle)
+      const v = sansQuestionsVides(texte(r.cle))
       if (v) lignes.push(`${r.label} : ${v}`)
     }
     if (section === 'Conduite à tenir' && texte('prochain_controle')) {

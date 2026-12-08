@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path'
 import {
   RUBRIQUES_DERMATO, SECTIONS_CONSULTATION_DERMATO, COLONNES_V113, COLONNES_V115, rubriquesSansV113, rubriquesDeTexte,
   TRAMES_DERMATO, tramesDuMedecin, CHAMPS_LESION, VOCABULAIRE_LESION, lesionRenseignee, lesionsDepuis,
-  phraseLesion, compteRenduDermato, repriseDuDossierDermato,
+  phraseLesion, compteRenduDermato, repriseDuDossierDermato, sansQuestionsVides,
 } from './dermato.js'
 import { RUBRIQUES_CONSULTATION } from './gastro.js'
 
@@ -158,4 +158,28 @@ test('reprise du dossier : phototype et antécédents rangés, rien d’inventé
   assert.equal(r.traitements_en_cours, 'Émollient')
   assert.equal(r.traitements_anterieurs, 'Dermocorticoïde, efficace')
   assert.deepEqual(repriseDuDossierDermato({}), { antecedents: '', allergies: '', traitements_en_cours: '', traitements_anterieurs: '' })
+})
+
+test('compte rendu : les questions de trame restées sans réponse ne s’impriment pas', () => {
+  const acne = TRAMES_DERMATO.find((t) => t.cle === 'acne')
+  // Trame posée, rien rempli : la rubrique disparaît.
+  assert.equal(sansQuestionsVides(acne.champs.evolution), '')
+  assert.equal(sansQuestionsVides(acne.champs.facteurs_declenchants), '')
+  // Une réponse sur la même ligne : gardée ; la question vide d’à côté : retirée.
+  assert.equal(sansQuestionsVides('Âge de début : 14 ans\nPoussées (cycle, saison, stress) :'), 'Âge de début : 14 ans')
+  assert.equal(sansQuestionsVides('Âge de début :\nPoussées (cycle, saison, stress) : en hiver'), 'Poussées (cycle, saison, stress) : en hiver')
+  // Une réponse libre à la ligne suivante : la question est gardée avec elle.
+  assert.equal(sansQuestionsVides('Âge de début :\n14 ans'), 'Âge de début :\n14 ans')
+  // Un texte libre sans trame ne bouge pas.
+  assert.equal(sansQuestionsVides('Acné depuis 6 mois, aggravée l’été.'), 'Acné depuis 6 mois, aggravée l’été.')
+  const blocs = compteRenduDermato({
+    motif: 'Acné', evolution: acne.champs.evolution,
+    facteurs_declenchants: 'Cosmétiques utilisés : crème grasse\nManipulation des lésions :\nCycle menstruel / contraception :',
+    examen_clinique: acne.champs.examen_clinique,
+  })
+  const tout = blocs.map((b) => b.texte).join('\n')
+  assert.ok(!tout.includes('Âge de début'), 'question vide retirée')
+  assert.ok(!tout.includes('Manipulation des lésions'), 'question vide retirée')
+  assert.ok(tout.includes('Cosmétiques utilisés : crème grasse'), 'réponse gardée')
+  assert.ok(!blocs.some((b) => b.titre === 'Examen dermatologique' && b.texte.includes('Lésions rétentionnelles')))
 })

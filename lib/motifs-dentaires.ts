@@ -289,10 +289,15 @@ export const NOMBRE_MOTIFS_EN_LIGNE = MOTIFS_DENTAIRES
  *  qu'il n'en fait pas ne doit pas les voir revenir, mais celui qui a installé
  *  le catalogue il y a six mois doit pouvoir récupérer ce qui s'y est ajouté
  *  depuis. */
-export function motifsAInstaller(existants: { name: string }[]): MotifAInstaller[] {
+export function motifsAInstaller(
+  existants: { name: string }[],
+  // Le catalogue dermatologique (lib/motifs-dermato.ts) se pose de la même
+  // façon ; sans second argument, c'est le catalogue dentaire, comme avant.
+  catalogue: FamilleMotifs[] = MOTIFS_DENTAIRES,
+): MotifAInstaller[] {
   const deja = new Set(existants.map((e) => cle(e.name ?? '')))
   const restants: MotifAInstaller[] = []
-  for (const famille of MOTIFS_DENTAIRES) {
+  for (const famille of catalogue) {
     for (const motif of famille.motifs) {
       if (deja.has(cle(motif.nom))) continue
       restants.push({ ...motif, categorie: famille.nom, couleur: famille.couleur })
