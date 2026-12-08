@@ -22,6 +22,8 @@ import CartographieDermato from '@/components/dermato/CartographieDermato'
 import PhotosDermato, { type DemandePhotos } from '@/components/dermato/PhotosDermato'
 import ActesDermato from '@/components/dermato/ActesDermato'
 import ProtocolesDermato from '@/components/dermato/ProtocolesDermato'
+import ExamensDermato from '@/components/dermato/ExamensDermato'
+import { nombreAlertes, type Examen } from '@/lib/examens-dermato'
 import { estPhotoClinique } from '@/lib/cartographie'
 import { dentsAvecImage as calculerDentsAvecImage, type ImageDentaire } from '@/lib/imagerie'
 import AnamneseDentaire from '@/components/dashboard/AnamneseDentaire'
@@ -78,10 +80,10 @@ import { motsRecherche, filtreMot } from '@/lib/recherche-patient'
 
 const DOC_BUCKET = 'patient-documents'
 
-type Onglet = 'suivi' | 'soins' | 'argent' | 'dossier' | 'infos' | 'chronologie' | 'historique' | 'cartographie' | 'photos' | 'actes' | 'protocoles'
+type Onglet = 'suivi' | 'soins' | 'argent' | 'dossier' | 'infos' | 'chronologie' | 'historique' | 'cartographie' | 'photos' | 'actes' | 'protocoles' | 'examens'
 
 /** Les onglets qu'une adresse peut ouvrir d'emblée (lien depuis une consultation). */
-const ONGLETS_DIRECTS: Onglet[] = ['cartographie', 'photos', 'actes', 'protocoles']
+const ONGLETS_DIRECTS: Onglet[] = ['cartographie', 'photos', 'actes', 'protocoles', 'examens']
 
 // Une couleur par nature d'événement : la chronologie se parcourt à l'œil
 // avant de se lire, et c'est la pastille qui guide.
@@ -384,6 +386,24 @@ export default function PatientDossier({
       })
     return () => { annule = true }
   }, [edition, etiquettesDisponibles, doctorId, supabase])
+
+  // Dermatologie : les examens qui demandent un regard (résultat en retard,
+  // reçu non lu, suivi non fait), comptés pour la pastille de l'onglet.
+  // Relu en quittant l'onglet Examens, où ils se traitent.
+  const [alertesExamens, setAlertesExamens] = useState(0)
+  useEffect(() => {
+    if (!isDermatoDoctor(specialties) || onglet === 'examens') return
+    let actif = true
+    supabase.from('resultats').select('statut, attendu_le, suivi_fait_le')
+      .eq('patient_id', patient.id).eq('branche', 'dermato').in('statut', ['attendu', 'recu', 'suivi_requis']).limit(200)
+      .then(({ data, error }) => {
+        if (!actif || error) return
+        const jour = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Casablanca' }).format(new Date())
+        setAlertesExamens(nombreAlertes((data ?? []) as Pick<Examen, 'statut' | 'attendu_le' | 'suivi_fait_le'>[], jour))
+      })
+    return () => { actif = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [patient.id, onglet])
 
   // Frères et sœurs (même family_id)
   useEffect(() => {
@@ -940,7 +960,7 @@ export default function PatientDossier({
   //
   // Les paiements étaient en troisième position, avant les documents : on
   // passait devant la caisse pour aller chercher une radio.
-  const onglets: { cle: Onglet; titre: string; icone: ReactNode }[] = [
+  const onglets: { cle: Onglet; titre: string; icone: ReactNode; pastille?: number }[] = [
     { cle: 'suivi', titre: 'Consultations', icone: <Calendar className="h-4 w-4" /> },
     // Dermatologie : le schéma des lésions et leurs photos, juste après les
     // consultations — c'est là qu'on les regarde, pendant la visite.
@@ -950,6 +970,7 @@ export default function PatientDossier({
           { cle: 'photos' as Onglet, titre: 'Photos', icone: <Camera className="h-4 w-4" /> },
           { cle: 'actes' as Onglet, titre: 'Actes', icone: <Syringe className="h-4 w-4" /> },
           { cle: 'protocoles' as Onglet, titre: 'Protocoles', icone: <Repeat className="h-4 w-4" /> },
+          { cle: 'examens' as Onglet, titre: 'Examens', icone: <FlaskConical className="h-4 w-4" />, pastille: alertesExamens },
         ]
       : []),
     // « Infos patient » : l'état civil, la couverture, la fusion des doublons
@@ -1494,6 +1515,9 @@ export default function PatientDossier({
                 className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap border transition ${onglet === o.cle ? 'bg-primary-500 text-white border-transparent shadow-sm' : 'bg-white text-gray-600 border-gray-200 hover:border-primary-300'}`}
               >
                 {o.icone} {o.titre}
+                {!!o.pastille && (
+                  <span className="ml-0.5 min-w-5 h-5 px-1.5 rounded-full bg-red-500 text-white text-[11px] font-bold inline-flex items-center justify-center" aria-label={`${o.pastille} examen${o.pastille > 1 ? 's' : ''} à regarder`}>{o.pastille}</span>
+                )}
               </button>
             ))}
           </div>
@@ -1523,6 +1547,9 @@ export default function PatientDossier({
           )}
           {onglet === 'protocoles' && estDermato && (
             <ProtocolesDermato patientId={patient.id} doctorId={doctorId} />
+          )}
+          {onglet === 'examens' && estDermato && (
+            <ExamensDermato patientId={patient.id} doctorId={doctorId} retourIci={`/patients/${patient.id}?onglet=examens`} />
           )}
 
           {onglet === 'suivi' && (

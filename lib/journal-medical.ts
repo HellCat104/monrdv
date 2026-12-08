@@ -406,6 +406,23 @@ const CHAMPS: Record<string, string> = {
   date_prevue: 'Date prévue',
   realisee_le: 'Réalisée le',
   observation: 'Observation',
+  // Résultats d'examens (v81) et biopsies et examens dermatologiques (v117)
+  type_resultat: 'Type d’examen',
+  attendu_le: 'Retour attendu le',
+  recu_le: 'Reçu le',
+  examine_le: 'Lu le',
+  conclusion_medecin: 'Lecture du médecin',
+  branche: 'Spécialité',
+  laboratoire_id: 'Laboratoire',
+  laboratoire_nom: 'Nom du laboratoire',
+  prescrit_le: 'Prescrit le',
+  preleve_le: 'Prélevé le',
+  envoye_le: 'Envoyé le',
+  resultat: 'Résultat',
+  decision: 'Décision médicale',
+  suivi_complementaire: 'Suivi complémentaire',
+  suivi_fait_le: 'Suivi fait le',
+  annule_le: 'Annulé le',
 }
 
 /** « teeth.16 » → « Dent 16 » ; une colonne inconnue garde son nom. */

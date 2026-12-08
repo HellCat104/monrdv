@@ -12,7 +12,7 @@ Fichier de suivi du chantier « module Dermatologie complet ». Mis à jour à l
 | 4 | Cartographie corporelle et photographies | Validée et mise en ligne le 8 déc. 2026 (v114 passée, commit 76ed56f) |
 | 5 | Pathologies, scores validés, prescription | Validée et mise en ligne le 8 déc. 2026 (v115 donnée) |
 | 6 | Actes, protocoles et séances | Validée et mise en ligne le 8 déc. 2026 (v116 passée) |
-| 7 | Biopsies et examens | — |
+| 7 | Biopsies et examens | Validée et mise en ligne le 8 déc. 2026 (v117 passée) |
 | 8 | Stocks et finances | — |
 | 9 | Secrétariat et automatisations | — |
 | 10 | Tests globaux, journée simulée | — |
@@ -330,6 +330,36 @@ Données du patient : export (droit d’accès) complété des actes, produits, 
 - Navigateur (aperçu fictif, supprimé) : liste et filtres, détail d’un acte (produits, alerte, coût, paiement), ajout au rendez-vous (300 + 300 = 600 DH), formulaire ; protocole (25 %, séance en retard, prix convenu / reste), réalisation préremplie d’une séance, vue chronologique, aperçu des dates à la création ; téléphone 375 px sans défilement horizontal.
 - Non vérifié : parcours connecté réel (à faire sur le compte de test après la v116).
 
+## Phase 7 — Biopsies et examens (8 déc. 2026)
+
+Arbitrages d’Asmaa (8 déc. 2026) : **annuaire des laboratoires du cabinet réutilisé**, avec un type (anatomopathologie, biologie, imagerie, microbiologie, prothèse, autre) ; **une biopsie propose d’office l’examen d’anatomopathologie** (case cochée, décochable) ; **alertes dans le tableau de bord des examens et sur le dossier**, aucun message ni e-mail au patient.
+
+| Section de la mission | Réalisation | Où |
+|---|---|---|
+| J. Demande d’examen | Onglet « Examens » du dossier (dermatologues seuls) : type (anatomopathologie, biologie, microbiologie, imagerie, allergologie, autre), intitulé, indication, lésion suivie, acte d’origine, laboratoire destinataire (annuaire, ajout sur place avec téléphone et délai habituel ; les prothésistes ne sont pas proposés), dates de prescription, de prélèvement, d’envoi, de retour attendu (proposée d’après le délai du laboratoire, jamais inventée). « Bon de demande » imprimable : le document « examen » existant. Suivi des résultats existant (`resultats`, gastro) réutilisé, rien reconstruit. | `ExamensDermato`, `lib/examens-dermato.ts` |
+| J. Prélèvement, envoi | « Prélevé le », puis « Envoyé au laboratoire le » (date de retour proposée). | idem |
+| J. Résultat, document | « Résultat reçu » : texte recopié et/ou document — importé ici (PDF ou image, 10 Mo, rangé dans les Documents avec la bonne catégorie) ou déjà au dossier. Ouverture du document par lien temporaire. | idem |
+| J. Validation de lecture, décision, suivi | « Valider la lecture » : lecture du médecin (obligatoire), décision médicale, suivi complémentaire, rappel daté facultatif (rappels de suivi existants : le patient reçoit la relance habituelle, sans le motif). Avec un suivi, l’examen reste signalé jusqu’à « Suivi fait ». Une fois lu, le résultat et son document sont figés (en base). | idem, `recalls` |
+| Tableau de bord | « Examens et biopsies » (menu et accueil du dermatologue, forfait Cabinet complet) : Examens prescrits, Prélèvements effectués, Résultats attendus, Résultats reçus, Résultats consultés (30 derniers jours, suivis à faire en tête) ; alertes en tête ; chaque ligne ouvre l’onglet Examens du patient. | `/dermato/examens` |
+| Alertes | Résultat en retard (date de retour passée, avec le nombre de jours), reçu non lu, suivi demandé non fait : calculées, jamais stockées. Bandeau dans l’onglet, pastille rouge sur l’onglet Examens du dossier, compteur sur le tableau de bord. | `alertesExamen` |
+| Biopsie | À l’enregistrement d’une biopsie (onglet Actes), case « Créer l’examen d’anatomopathologie à suivre » cochée : examen prescrit et prélevé à la date de l’acte, rattaché à l’acte et à la lésion. | `ActesDermato` |
+
+Pas de suppression : un examen s’annule avec motif tant que le résultat n’est pas arrivé, et se rétablit. Examen modifié depuis un autre écran : rien n’est écrasé, la liste se recharge. Le suivi des résultats en gastro-entérologie n’est pas modifié (ses lignes n’ont pas de branche ; ses règles restent les siennes).
+
+Données du patient : export (droit d’accès) complété des biopsies et examens ; l’effacement (loi 09-08) contenait déjà les résultats. Journal : libellés des nouveaux champs (les résultats étaient déjà journalisés).
+
+### Migration v117 (additive)
+
+`cabinet_laboratoires.type_labo` (« prothèse » par défaut : les laboratoires existants des dentistes ne changent pas) ; 15 colonnes sur `resultats` (NULL pour la gastro) ; types et statuts élargis (microbiologie, allergologie ; « annulé ») ; règle de cohérence des lignes dermatologiques ; déclencheur de règles (même dossier pour lésion, acte, consultation, document ; laboratoire du cabinet ; ordre des dates ; pas de retour en arrière après lecture ; résultat figé une fois lu ; annulation avec motif) ; règle de suppression restreinte aux lignes non dermatologiques. Aucune table créée, aucune donnée réécrite. Vérification attendue : **15 / 1 / 3 / 0 / 1**. Retour arrière en fin de fichier. Sans elle : l’onglet et le tableau de bord l’annoncent ; une biopsie s’enregistre sans son examen, avec un message.
+
+### Tests
+
+- 261 tests unitaires (13 nouveaux : types alignés sur la base, étapes, alertes, rangement du tableau de bord, dates de retour, saisie, ligne écrite, examen né d’une biopsie, lecture et rappel, messages d’erreur, migration additive, branchements réservés aux dermatologues, export et journal).
+- v117 rejouée sur base jetable : 41 vérifications (lignes gastro intactes et comportement gastro inchangé, règles dermatologiques, isolement entre cabinets, fusion de fiches, suppression d’un patient en cascade).
+- Types et compilation complète : réussis.
+- Navigateur (aperçu fictif, supprimé) : alertes (retard de 7 j, reçu non lu, suivi non fait), lecture validée avec suivi et rappel, création d’un examen (prothésiste exclu, retour proposé à 10 j), tableau de bord en cinq colonnes ; téléphone 375 px sans défilement horizontal.
+- Non vérifié : parcours connecté réel (à faire sur le compte de test après la v117).
+
 ---
 
 ## Décisions architecturales
@@ -352,6 +382,7 @@ Réponses d’Asmaa aux questions G (7 déc. 2026) :
 - Phase 4 : voir sa section.
 - Phase 5 : voir sa section.
 - Phase 6 : voir sa section.
+- Phase 7 : voir sa section.
 
 ## Problèmes connus
 
@@ -363,6 +394,7 @@ Voir E.
 - Phase 4 : trancher la présence des photos dans l’export du dossier par le médecin.
 - Phase 5 : confirmer le passage de la v115 ; parcours connecté sur le compte de test. Le point 2 des décisions (CIM-10) est remplacé par la CIM-11 (arbitrage du 8 déc. 2026).
 - Phase 6 : parcours connecté sur le compte de test (v116 passée le 8 déc. 2026).
+- Phase 7 : parcours connecté sur le compte de test (v117 passée le 8 déc. 2026).
 - Existant hors périmètre : l’export des données du patient (droit d’accès) ne contient pas les consultations structurées, toutes branches ; reprise par `?id=` qui détache la consultation de son rendez-vous en gastro et chez le généraliste.
 - Faille 6 (quota) à planifier.
 - Phases 1 à 10 ; questions G en attente.

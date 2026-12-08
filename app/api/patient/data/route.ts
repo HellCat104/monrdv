@@ -63,9 +63,9 @@ export async function GET() {
   const [
     aptRes, presRes, certRes, notesRes, vitalsRes, docsRes, recallsRes,
     dentRes, histRes, devisRes, versRes, packsRes, lesionsRes, consentRes, photosRes,
-    actesDermRes, produitsRes, protocolesRes, seancesRes,
+    actesDermRes, produitsRes, protocolesRes, seancesRes, examensDermRes,
   ] = patientIds.length === 0
-    ? [vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide]
+    ? [vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide]
     : await Promise.all([
       adminDb.from('appointments')
         .select('id, date, time, status, notes, created_at, doctor:doctors(name, specialty)')
@@ -138,6 +138,10 @@ export async function GET() {
       adminDb.from('seances_protocole')
         .select('protocole_id, numero, date_prevue, statut, acte_id, realisee_le, observation, motif_annulation')
         .in('patient_id', patientIds).order('numero', { ascending: true }),
+      // Biopsies et examens dermatologiques (v117). Sans la migration, une liste vide.
+      adminDb.from('resultats')
+        .select('id, type_resultat, libelle, statut, indication, laboratoire_nom, prescrit_le, preleve_le, envoye_le, attendu_le, recu_le, examine_le, resultat, conclusion_medecin, decision, suivi_complementaire, suivi_fait_le, acte_id, lesion_id, document_id, annule_le, motif_annulation, notes, created_at')
+        .in('patient_id', patientIds).eq('branche', 'dermato').order('created_at', { ascending: false }),
     ])
 
   return NextResponse.json({
@@ -162,6 +166,7 @@ export async function GET() {
     produits_utilises_pendant_les_actes: produitsRes.data ?? [],
     protocoles_de_soins: protocolesRes.data ?? [],
     seances_des_protocoles: seancesRes.data ?? [],
+    biopsies_et_examens: examensDermRes.data ?? [],
   })
 }
 

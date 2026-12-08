@@ -22,6 +22,7 @@ import {
   ClipboardList,
   Package,
   Armchair,
+  FlaskConical,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -34,6 +35,7 @@ const navItems = [
   { href: '/factures',      label: 'Factures',          icon: Receipt },
   { href: '/statistiques',  label: 'Statistiques',      icon: BarChart3 },
   { href: '/gastro/suivis', label: 'Suivis et résultats', icon: BellRing, branche: 'gastro' },
+  { href: '/dermato/examens', label: 'Examens et biopsies', icon: FlaskConical, branche: 'dermato' },
   // Les modèles d'ordonnance ne sont plus un objet de gastro-entérologie :
   // la table est commune, et un dentiste qui rédige « après extraction »
   // trois fois par jour a le même besoin.
@@ -95,7 +97,7 @@ export function Sidebar() {
   // En forfait Agenda, les écrans de branche n'existent pas : leurs pages
   // redirigent déjà côté serveur, le menu ne doit pas y mener.
   const planHidden = plan === 'agenda'
-    ? ['/factures', '/gastro/suivis', '/modeles', '/stock']
+    ? ['/factures', '/gastro/suivis', '/dermato/examens', '/modeles', '/stock']
     : []
   const visibleItems = navItems.filter((i) => {
     if (planHidden.includes(i.href)) return false

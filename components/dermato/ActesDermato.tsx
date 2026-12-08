@@ -25,6 +25,7 @@ import {
   coutProduits, statutPaiement, LIBELLES_PAIEMENT, nouveauMontantDu, lireMontant, messageErreurActe,
   type ActeDermato, type ProduitActe, type SaisieActeDermato, type TypeActe,
 } from '@/lib/actes-dermato'
+import { examenDepuisBiopsie } from '@/lib/examens-dermato'
 import { Camera, FileText, Images, Package, Plus, Printer, Syringe, Wallet, X } from 'lucide-react'
 
 export const champ = 'w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-200'
@@ -101,7 +102,7 @@ export function libelleRdv(r: RendezVousCourt): string {
 /** Le formulaire d'un acte : création, modification, ou réalisation d'une
  *  séance de protocole (type et lésion imposés par le protocole). */
 export function FormulaireActe({
-  titre, initial, lesions, consultations, rendezVous, typeImpose = false, extra, libelleAction, onEnregistrer, onFermer,
+  titre, initial, lesions, consultations, rendezVous, typeImpose = false, extra, extraPour, libelleAction, onEnregistrer, onFermer,
 }: {
   titre: string
   initial: SaisieActeDermato
@@ -110,6 +111,8 @@ export function FormulaireActe({
   rendezVous: RendezVousCourt[]
   typeImpose?: boolean
   extra?: React.ReactNode
+  /** Un complément qui dépend de la saisie (ex. : l'examen proposé pour une biopsie). */
+  extraPour?: (s: SaisieActeDermato) => React.ReactNode
   libelleAction: string
   onEnregistrer: (s: SaisieActeDermato) => Promise<string | void>
   onFermer: () => void
@@ -213,6 +216,7 @@ export function FormulaireActe({
           placeholder="Déroulement, tolérance, consignes données au patient…" />
       </label>
       {extra}
+      {extraPour?.(s)}
       {erreur && <p className="text-sm text-red-600">{erreur}</p>}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" onClick={onFermer} disabled={envoi}>Annuler</Button>
@@ -243,6 +247,9 @@ export default function ActesDermato({
   const [manqueMigration, setManqueMigration] = useState(false)
   const [erreur, setErreur] = useState('')
   const [info, setInfo] = useState('')
+  // Biopsie : l'examen d'anatomopathologie à suivre est proposé d'office
+  // (case cochée, que le médecin peut décocher). Choix d'Asmaa, 8 déc. 2026.
+  const [examenAnapath, setExamenAnapath] = useState(true)
 
   const [formulaire, setFormulaire] = useState<{ acte: ActeDermato | null } | null>(null)
   const [ouvert, setOuvert] = useState<string | null>(null)
@@ -302,6 +309,12 @@ export default function ActesDermato({
       const n = lireActeDermato(data as Record<string, unknown>)
       setActes((x) => [n, ...x])
       setOuvert(n.id)
+      if (s.type_acte === 'biopsie' && examenAnapath) {
+        const ex = await supabase.from('resultats').insert(examenDepuisBiopsie(n, doctorId, patientId))
+        setInfo(!ex.error ? 'Biopsie enregistrée. L’examen d’anatomopathologie est à suivre dans l’onglet Examens.'
+          : colonneAbsente(ex.error.code) ? 'Biopsie enregistrée. Le suivi des examens attend une mise à jour de la base (v117) : l’examen n’a pas été créé.'
+          : 'Biopsie enregistrée, mais l’examen d’anatomopathologie n’a pas pu être créé : ajoutez-le depuis l’onglet Examens.')
+      }
     }
     setFormulaire(null)
   }
@@ -348,7 +361,7 @@ export default function ActesDermato({
       <div className="bg-white rounded-2xl border border-gray-100 p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="font-semibold text-gray-900 flex items-center gap-2"><Syringe className="h-4 w-4 text-primary-600" /> Actes</p>
-          <Button type="button" size="sm" onClick={() => { setFormulaire({ acte: null }); setInfo('') }}><Plus className="h-4 w-4 mr-1" /> Nouvel acte</Button>
+          <Button type="button" size="sm" onClick={() => { setFormulaire({ acte: null }); setInfo(''); setExamenAnapath(true) }}><Plus className="h-4 w-4 mr-1" /> Nouvel acte</Button>
         </div>
         {(typesPresents.length > 1 || nbAnnules > 0) && (
           <div className="flex flex-wrap items-center gap-1.5">
@@ -388,6 +401,12 @@ export default function ActesDermato({
           } : { ...saisieVide(aujourdhui()), appointment_id: rendezVous.find((r) => r.date === aujourdhui())?.id ?? '' }}
           lesions={lesions} consultations={consultations} rendezVous={rendezVous}
           libelleAction="Enregistrer l’acte"
+          extraPour={formulaire.acte ? undefined : (s) => s.type_acte === 'biopsie' && (
+            <label className="flex items-start gap-2 rounded-xl bg-primary-50/60 border border-primary-100 p-2.5 text-sm text-gray-800">
+              <input type="checkbox" className="mt-0.5" checked={examenAnapath} onChange={(e) => setExamenAnapath(e.target.checked)} />
+              <span>Créer l’examen d’anatomopathologie à suivre<span className="block text-xs text-gray-500">Prescrit et prélevé à la date de l’acte, rattaché à la lésion. Vous le suivrez dans l’onglet Examens jusqu’à la lecture du résultat.</span></span>
+            </label>
+          )}
           onEnregistrer={(s) => enregistrer(s, formulaire.acte)}
           onFermer={() => setFormulaire(null)}
         />

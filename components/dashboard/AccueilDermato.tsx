@@ -12,7 +12,7 @@
 // qu'avec leur écran : un bouton qui ne mène nulle part n'a pas sa place.
 import Link from 'next/link'
 import { compterJournee, type RdvDuJourDermato } from '@/lib/dermato'
-import { Armchair, Stethoscope, CheckCircle2, Clock, UserPlus, CalendarPlus, ClipboardList, Package, BarChart3, Users } from 'lucide-react'
+import { Armchair, Stethoscope, CheckCircle2, Clock, UserPlus, CalendarPlus, ClipboardList, Package, BarChart3, Users, FlaskConical } from 'lucide-react'
 
 export default function AccueilDermato({ rendezVous, stock }: { rendezVous: RdvDuJourDermato[]; stock: boolean }) {
   const j = compterJournee(rendezVous)
@@ -27,6 +27,7 @@ export default function AccueilDermato({ rendezVous, stock }: { rendezVous: RdvD
     { href: '/appointments?nouveau=1', label: 'Nouveau rendez-vous', icone: CalendarPlus },
     { href: '/salle-attente', label: 'Salle d’attente', icone: Armchair },
     { href: '/patients', label: 'Dossiers patients', icone: Users },
+    { href: '/dermato/examens', label: 'Examens et biopsies', icone: FlaskConical },
     { href: '/modeles', label: 'Ordonnances types', icone: ClipboardList },
     ...(stock ? [{ href: '/stock', label: 'Stock', icone: Package }] : []),
     { href: '/statistiques', label: 'Statistiques', icone: BarChart3 },
