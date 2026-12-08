@@ -74,7 +74,7 @@ export interface CritereFiltre {
 export function critereDuFiltre(filtre: FiltreJournal): CritereFiltre {
   switch (filtre) {
     case 'consultations':
-      return { entites: ['note', 'consultation', 'constantes', 'endoscopie', 'resultat', 'pathologie', 'vaccination'] }
+      return { entites: ['note', 'consultation', 'constantes', 'endoscopie', 'resultat', 'pathologie', 'vaccination', 'lesion'] }
     case 'ordonnances':
       return { entites: ['ordonnance'] }
     case 'antecedents':
@@ -86,7 +86,7 @@ export function critereDuFiltre(filtre: FiltreJournal): CritereFiltre {
     case 'plans':
       return { entites: ['plan_traitement', 'ligne_plan', 'acte', 'orthodontie', 'visite_ortho', 'prothese_labo', 'feuille_soins'] }
     case 'documents':
-      return { entites: ['document', 'certificat'] }
+      return { entites: ['document', 'certificat', 'consentement_photo'] }
     default:
       return {}
   }
@@ -189,6 +189,8 @@ const ENTITES: Record<string, string> = {
   visite_ortho: 'Visite d’orthodontie',
   prothese_labo: 'Travail de laboratoire',
   feuille_soins: 'Feuille de soins',
+  lesion: 'Lésion suivie (cartographie)',
+  consentement_photo: 'Consentement à la photographie',
 }
 
 export function libelleEntite(entite: string): string {
@@ -330,6 +332,44 @@ const CHAMPS: Record<string, string> = {
   archive_par_nom: 'Retiré par',
   motif_archive: 'Motif du retrait',
   motif_archive_type: 'Raison du retrait',
+  // Consultation dermatologique (v113)
+  type_visite: 'Type de visite',
+  motifs_secondaires: 'Motifs secondaires',
+  debut_troubles: 'Début des troubles',
+  evolution: 'Évolution',
+  facteurs_declenchants: 'Facteurs déclenchants',
+  traitements_en_cours: 'Traitements en cours',
+  reponse_traitements: 'Réponse aux traitements',
+  effets_indesirables: 'Effets indésirables',
+  examen_cutane: 'Examen cutané (lésions)',
+  diagnostics_secondaires: 'Diagnostics secondaires',
+  diagnostic_differentiel: 'Diagnostic différentiel',
+  actes: 'Actes',
+  // Cartographie et photographies (v114)
+  numero: 'Numéro de la lésion',
+  vue: 'Vue du schéma',
+  zone: 'Zone',
+  x: 'Position (horizontale)',
+  y: 'Position (verticale)',
+  description: 'Description',
+  taille: 'Taille',
+  decouverte_le: 'Notée le',
+  consultation_id: 'Consultation',
+  retiree_le: 'Retirée du suivi le',
+  motif_retrait: 'Motif du retrait',
+  mode: 'Forme du consentement',
+  portee: 'Portée du consentement',
+  recueilli_le: 'Recueilli le',
+  document_id: 'Formulaire joint',
+  retire_le: 'Retiré le',
+  categorie: 'Catégorie',
+  legende: 'Légende',
+  mesure: 'Mesure',
+  annotations: 'Repères sur la photo',
+  sensible: 'Photo sensible (floutée)',
+  consentement_id: 'Consentement',
+  miniature_path: 'Vignette',
+  lesion_id: 'Lésion',
 }
 
 /** « teeth.16 » → « Dent 16 » ; une colonne inconnue garde son nom. */

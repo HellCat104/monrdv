@@ -4,7 +4,7 @@ import { notFound, redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { canAccess } from '@/lib/plan'
 import { ageFromBirthDate } from '@/lib/utils'
-import { isGeneralDoctor, specialitesDu } from '@/types'
+import { isDermatoDoctor, isGeneralDoctor, specialitesDu } from '@/types'
 import { blocResumeMedical, texteConstantes } from '@/lib/resume-medical'
 import NewCertificate from './NewCertificate'
 import { FAMILLES_DOCUMENT, type FamilleDocument } from '@/lib/certificats'
@@ -23,7 +23,7 @@ function safeFamille(f?: string): FamilleDocument | undefined {
   return FAMILLES_DOCUMENT.includes(f as FamilleDocument) ? (f as FamilleDocument) : undefined
 }
 
-export default async function NewCertificatePage({ params, searchParams }: { params: { patientId: string }; searchParams: { back?: string; apt?: string; famille?: string } }) {
+export default async function NewCertificatePage({ params, searchParams }: { params: { patientId: string }; searchParams: { back?: string; apt?: string; famille?: string; modele?: string } }) {
   const supabase = createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
@@ -100,6 +100,8 @@ export default async function NewCertificatePage({ params, searchParams }: { par
       backHref={safeBack(searchParams.back)}
       famille={famille}
       resume={resume}
+      dermato={isDermatoDoctor(specialites)}
+      modeleDemande={typeof searchParams.modele === 'string' ? searchParams.modele.slice(0, 40) : undefined}
     />
   )
 }

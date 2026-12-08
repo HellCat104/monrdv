@@ -12,6 +12,7 @@ import { canAccess } from '@/lib/plan'
 import { logAccesDossier } from '@/lib/audit'
 import { getCabinetLogoUrl } from '@/lib/cabinet-logo-server'
 import { COLONNES_EN_TETE, lignesEnTete } from '@/lib/document-entete'
+import { estPhotoClinique } from '@/lib/cartographie'
 import { EnTeteDocument } from '@/components/shared/EnTeteDocument'
 
 interface Props { params: { id: string } }
@@ -66,8 +67,10 @@ export default async function DossierPage({ params }: Props) {
   const notes = notesRes.data ?? []
   const prescriptions = presRes.data ?? []
   const vitals = vitalsRes.data ?? []
-  // Les documents retirés du dossier (v108) ne s'impriment pas.
-  const documents = (docsRes.data ?? []).filter((d: { archive_le?: string | null }) => !d.archive_le)
+  // Les documents retirés du dossier (v108) ne s'impriment pas, ni les
+  // photographies cliniques (dermatologie, v114) : elles ont leur onglet, et
+  // une impression du dossier ne doit pas emporter une photo intime.
+  const documents = (docsRes.data ?? []).filter((d: { archive_le?: string | null; categorie?: string | null }) => !d.archive_le && !estPhotoClinique(d))
 
   // URLs signées pour afficher les documents (radios, analyses…) dans le dossier.
   // Les images sont prévisualisées ; les autres fichiers (PDF…) restent en lien.

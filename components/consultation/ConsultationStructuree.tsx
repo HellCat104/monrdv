@@ -49,7 +49,7 @@ export default function ConsultationStructuree({
   rubriques, trames, retourCr, retour = null, dentaire = false, alertes,
   colonnesFacultatives = [], pleineLargeur = false,
   titre = 'Consultation', migrationFacultative = 'v96', avertissement = null,
-  adresseConsultation = null, liensDocuments = [],
+  adresseConsultation = null, liensDocuments = [], enTete = null,
 }: {
   doctorId: string
   patient: PatientLite
@@ -114,6 +114,9 @@ export default function ConsultationStructuree({
    *  demande d'examen, certificat). La consultation est d'abord enregistrée
    *  en brouillon : partir rédiger une ordonnance ne doit rien faire perdre. */
   liensDocuments?: { label: string; href: string }[]
+  /** Un encart propre à la branche, sous le titre (dermatologie : les
+   *  lésions suivies). Rien par défaut : les autres branches sont inchangées. */
+  enTete?: React.ReactNode
 }) {
   const supabase = createClient()
   const router = useRouter()
@@ -424,6 +427,8 @@ export default function ConsultationStructuree({
       {avertissement && (
         <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">{avertissement}</p>
       )}
+
+      {enTete}
 
       {erreur && <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">{erreur}</p>}
 

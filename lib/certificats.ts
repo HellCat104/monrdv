@@ -374,3 +374,39 @@ export const CERT_TEMPLATES: CertTemplate[] = [
       pied(),
   },
 ]
+
+// ── Modèles réservés à une branche ──────────────────────────────────────────
+// Ils ne rejoignent PAS CERT_TEMPLATES : les listes des autres spécialités
+// (et l'ancienne fenêtre de la page Patients) restent exactement les mêmes.
+// L'écran « Nouveau document » les ajoute quand le praticien est concerné.
+
+/** Dermatologie (phase 4) : photographies médicales. Le texte reste
+ *  modifiable avant impression ; il n'affirme aucune conformité, il dit au
+ *  patient ce qui est fait de ses photos et ce qu'il peut demander. */
+export const MODELES_DERMATO: CertTemplate[] = [
+  {
+    key: 'consent_photo',
+    famille: 'consentement',
+    title: 'Consentement éclairé — photographies médicales',
+    consentement: true,
+    extraField: { key: 'zones', label: 'Zone(s) photographiée(s)', type: 'text', placeholder: 'lésion du dos, visage' },
+    build: (p, d, zones) =>
+      enteteConsent(p) +
+      `accepte que le Dr. ${d.name} réalise des photographies médicales de : ${zones || '…'}.\n\n` +
+      `J'ai été informé(e) que :\n` +
+      `— ces photographies servent à suivre l'évolution de ma peau et de mon traitement ; elles sont conservées dans mon dossier médical, au cabinet, sous le même secret que le reste du dossier ;\n` +
+      `— elles ne sont ni publiées ni transmises à un tiers sans mon accord ;\n` +
+      `— je peux refuser une photographie, en particulier de mon visage ou d'une zone intime, sans conséquence sur ma prise en charge ;\n` +
+      `— je peux retirer ce consentement à tout moment : aucune nouvelle photographie ne sera alors prise ;\n` +
+      `— je peux demander à accéder à ces photographies, à les faire rectifier ou effacer, dans les conditions prévues par la loi n° 09-08.\n\n` +
+      `Utilisation pour l'enseignement, après anonymisation (visage et signes distinctifs masqués) :\n` +
+      `□ J'accepte     □ Je refuse\n\n` +
+      `Document établi en deux exemplaires : un remis au patient, un conservé au dossier.\n\n` +
+      `Fait le ${formatDateFr(new Date())}.`,
+  },
+]
+
+/** Le catalogue d'un praticien : les modèles communs, plus ceux de sa branche. */
+export function modelesDuPraticien(dermato: boolean): CertTemplate[] {
+  return dermato ? [...CERT_TEMPLATES, ...MODELES_DERMATO] : CERT_TEMPLATES
+}

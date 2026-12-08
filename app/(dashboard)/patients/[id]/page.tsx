@@ -17,7 +17,7 @@ import BarreModes from '@/components/dentaire/BarreModes'
 
 export const dynamic = 'force-dynamic'
 
-export default async function PatientDossierPage({ params, searchParams }: { params: { id: string }; searchParams: { visite?: string; historique?: string } }) {
+export default async function PatientDossierPage({ params, searchParams }: { params: { id: string }; searchParams: { visite?: string; historique?: string; onglet?: string } }) {
   const supabase = createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
@@ -83,6 +83,7 @@ export default async function PatientDossierPage({ params, searchParams }: { par
       barreModes={barreModes}
       visiteTerminee={typeof searchParams.visite === 'string' ? searchParams.visite : null}
       ordonnanceHistorique={typeof searchParams.historique === 'string' && /^[0-9a-f-]{36}$/i.test(searchParams.historique) ? searchParams.historique : null}
+      ongletInitial={typeof searchParams.onglet === 'string' ? searchParams.onglet : null}
       doctorId={doctor.id}
       doctorName={doctor.name ?? ''}
       doctorSlug={doctor.slug ?? ''}

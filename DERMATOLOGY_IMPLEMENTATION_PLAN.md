@@ -7,9 +7,9 @@ Fichier de suivi du chantier « module Dermatologie complet ». Mis à jour à l
 | 0 | Audit complet (lecture seule) | Terminée et validée le 7 déc. 2026 |
 | 0 bis | Socle de sécurité préalable (toutes spécialités) | Terminée, v110 passée, en ligne le 7 déc. 2026 |
 | 1 | Structure, ouverture de la branche, navigation, tableau de bord | Terminée, v111 passée, en ligne le 7 déc. 2026 (commit c3cb8cd) |
-| 2 | Dossier patient dermatologique | Validée et mise en ligne le 8 déc. 2026 (v112 à passer par Asmaa) |
-| 3 | Consultation dermatologique | Validée et mise en ligne le 8 déc. 2026 (v113 à passer par Asmaa) |
-| 4 | Cartographie corporelle et photographies | — |
+| 2 | Dossier patient dermatologique | Validée et mise en ligne le 8 déc. 2026 (v112 passée) |
+| 3 | Consultation dermatologique | Validée et mise en ligne le 8 déc. 2026 (v113 passée) |
+| 4 | Cartographie corporelle et photographies | Développée et testée le 8 déc. 2026 — en attente de validation (v114 à passer, non mise en ligne) |
 | 5 | Pathologies, scores validés, prescription | — |
 | 6 | Actes, protocoles et séances | — |
 | 7 | Biopsies et examens | — |
@@ -241,6 +241,38 @@ Correction au passage : en revenant d’une ordonnance (`?id=`), la consultation
 - Navigateur (aperçu fictif, supprimé) : trame personnelle à la place de la livrée, choix du type de visite, reprise du dossier, ajout de lésion, documents à établir, compte rendu, téléphone 375 px sans défilement horizontal, échec d’enregistrement annoncé sans rien perdre ; écran du généraliste identique avant/après.
 - Non vérifié : parcours connecté (créer, valider, relire) — à faire sur le compte de test après la v113.
 
+## Phase 4 — Cartographie corporelle et photographies (8 déc. 2026)
+
+Principe : les photos sont des **documents du dossier** (table `patient_documents`, dépôt privé `patient-documents`) d’une catégorie nouvelle, « photo clinique ». Elles héritent donc de tout le socle existant : dépôt privé (v110), liens temporaires, retrait avec motif sans effacement (v108), journal (v106), fusion de fiches, effacement 09-08, quota. Rien n’a été reconstruit.
+
+| Section de la mission | Réalisation | Où |
+|---|---|---|
+| D. Vues | Face, dos, visage, cuir chevelu, mains (dos et paume), pieds (dessus et plante), ongles (20) — 7 vues, schémas dessinés pour l’application. Côtés du patient respectés (sa droite à gauche de l’écran de face, l’inverse de dos), gros orteil toujours en dedans. | `lib/cartographie.ts`, `SchemaCorps` |
+| D. Extensibilité | Une vue = une entrée du registre `VUES` (zones, repères, aide) ; la base n’impose qu’un format d’identifiant. Ajouter une vue ne demande ni migration ni changement d’écran (vérifié par test). | `VUES` |
+| D. Lésions | Numéro (L1, L2… attribué par la base, jamais réutilisé), vue, zone, point exact, type, description, taille, date de découverte, consultation liée. Persistent d’une consultation à l’autre ; « Retirer du suivi » avec motif, « Reprendre ». Pas d’effacement. | table `lesions_cutanees` (v114), `CartographieDermato` |
+| E. Dépôt | « Importer depuis l’ordinateur » (jusqu’à 12) ou « Prendre une photo » (appareil photo du téléphone). Image recompressée dans le navigateur (2560 px) : position GPS et informations de l’appareil effacées ; miniature 480 px pour la galerie. | `PhotosDermato` |
+| E. Rattachements | Patient, consultation (celle du jour par défaut), lésion, zone ; légende, date de prise, mesure, repères (annotations) posés sur l’image. | colonnes v114 |
+| E. Consentement | Aucune photo sans consentement actif — **règle tenue par la base**, pas seulement par l’écran. Oral ou écrit ; portée « suivi » ou « suivi + enseignement après anonymisation » ; formulaire à signer (modèle de certificat réservé aux dermatologues) et formulaire signé joint. Retrait avec motif : plus aucune nouvelle photo ; un consentement retiré ne se réactive pas. | table `consentements_photo`, `MODELES_DERMATO` |
+| E. Affichage | Galerie chronologique groupée par jour, filtres par lésion et par zone ; zones intimes floutées jusqu’au clic ; visionneuse plein écran (flèches, Échap). | `PhotosDermato` |
+| E. Comparaison | Deux photos côte à côte, la plus ancienne à gauche, intervalle affiché, repères affichables ; « Première et dernière photo » d’une lésion. Purement visuelle : **aucune mesure ni interprétation automatique**. | `Comparaison` |
+| Sécurité | Dépôt privé, liens valables 5 à 10 minutes ; jamais visibles dans l’espace patient (contrainte en base) ; noms de fichiers sans nom du patient ; chaque création, modification, retrait au journal du dossier avec motif. Aucune conformité CNDP n’est revendiquée par l’application. | v114 |
+
+Accès : dossier patient d’un dermatologue, onglets **Cartographie** et **Photos** (après Consultations) ; depuis une lésion, « n photos » ouvre la galerie filtrée et « Photographier » ouvre le dépôt pré-rempli ; dans la consultation dermatologique, un encart rappelle les lésions suivies et le nombre de photos.
+
+Effets sur l’existant : les photos cliniques n’apparaissent ni dans l’onglet Documents, ni dans la chronologie, ni dans la fiche imprimable (elles ont leur onglet). Elles **restent dans l’export du dossier par le médecin** (.zip, fiche par fiche ou en masse) — à trancher. L’export des données du patient (droit d’accès) contient lésions, consentements et la liste des photos (sans les images) ; l’effacement 09-08 efface lésions, consentements, photos et miniatures.
+
+### Migration v114 (additive)
+
+Tables `lesions_cutanees` et `consentements_photo` (GRANT sans DELETE, RLS médecin, garde-fou v43, journal) ; 10 colonnes facultatives sur `patient_documents` ; catégorie « photo_clinique » ajoutée à la liste ; contraintes (repères ≤ 100, jamais partagée au patient) ; déclencheur de contrôle (consentement actif, lésion et consultation du même dossier, miniature dans le dossier du patient) ; contrôle d’appartenance des fichiers étendu aux miniatures. Aucune donnée réécrite. Requête de vérification et retour arrière en fin de fichier. Sans elle : les deux onglets l’annoncent, rien d’autre ne change.
+
+### Tests
+
+- 208 tests unitaires (dont 22 nouveaux : registre des vues, identifiants ↔ règle de la base, côtés, mains, pieds, ongles, extensibilité, zones intimes, points, lésions, tri et regroupement des photos, comparaison, intervalle, repères, noms de fichiers, consentement, modèle réservé au dermatologue, sécurité de la migration et de l’écran, effacement, filtres du dossier) : tous réussis.
+- v114 rejouée sur base jetable (après v43, v106, v108, v110) : 52 vérifications (numérotation, numéro figé, retrait avec motif, consultation d’un autre dossier refusée, photo sans consentement refusée, consentement retiré non réactivable, photo jamais partageable, miniature hors dossier refusée, médecins isolés, anonyme refusé, suppression refusée, fusion, effacement, journal).
+- Types, compilation complète : réussis.
+- Navigateur (aperçu fictif, supprimé) : 7 vues, ajout de lésion (L4), retirer / reprendre, galerie filtrée, flou, visionneuse, repères, enregistrement, comparaison ; dépôt d’une photo (lésion et zone pré-remplies) ; retrait du consentement puis consentement écrit avec formulaire joint ; retrait et remise d’une photo ; téléphone 375 px sans défilement horizontal, comparaison empilée ; écran du généraliste inchangé.
+- Non vérifié : parcours connecté réel (appareil photo d’un vrai téléphone, liens signés réels) — à faire sur le compte de test après la v114.
+
 ---
 
 ## Décisions architecturales
@@ -260,6 +292,7 @@ Réponses d’Asmaa aux questions G (7 déc. 2026) :
 - Phase 1 : voir sa section.
 - Phase 2 : voir sa section.
 - Phase 3 : voir sa section.
+- Phase 4 : voir sa section.
 
 ## Problèmes connus
 
@@ -268,7 +301,7 @@ Voir E.
 ## Tâches restantes
 
 - Ouvrir le Cabinet complet aux dermatologues concernés (administration).
-- Phase 3 : passer la v113, valider, mettre en ligne.
+- Phase 4 : passer la v114, valider, mettre en ligne ; trancher la présence des photos dans l’export du dossier par le médecin.
 - Existant hors périmètre : l’export des données du patient (droit d’accès) ne contient pas les consultations structurées, toutes branches ; reprise par `?id=` qui détache la consultation de son rendez-vous en gastro et chez le généraliste.
 - Faille 6 (quota) à planifier.
 - Phases 1 à 10 ; questions G en attente.

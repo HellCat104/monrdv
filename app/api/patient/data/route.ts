@@ -62,9 +62,9 @@ export async function GET() {
   const vide = { data: [] as any[] }
   const [
     aptRes, presRes, certRes, notesRes, vitalsRes, docsRes, recallsRes,
-    dentRes, histRes, devisRes, versRes, packsRes,
+    dentRes, histRes, devisRes, versRes, packsRes, lesionsRes, consentRes, photosRes,
   ] = patientIds.length === 0
-    ? [vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide]
+    ? [vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide]
     : await Promise.all([
       adminDb.from('appointments')
         .select('id, date, time, status, notes, created_at, doctor:doctors(name, specialty)')
@@ -110,6 +110,19 @@ export async function GET() {
       adminDb.from('session_packages')
         .select('id, label, total_sessions, used_sessions, amount, status, created_at')
         .in('patient_id', patientIds).order('created_at', { ascending: false }),
+      // Dermatologie (v114). Requêtes à part : sans la migration, elles
+      // échouent seules et rendent une liste vide, sans emporter le reste.
+      adminDb.from('lesions_cutanees')
+        .select('numero, vue, zone, type, description, taille, decouverte_le, statut, retiree_le, motif_retrait, created_at')
+        .in('patient_id', patientIds).order('numero', { ascending: true }),
+      adminDb.from('consentements_photo')
+        .select('mode, portee, recueilli_le, note, retire_le, motif_retrait, created_at')
+        .in('patient_id', patientIds).order('recueilli_le', { ascending: false }),
+      // Les photographies : leur description, pas les images (comme les
+      // documents, l'inventaire seul part dans l'export).
+      adminDb.from('patient_documents')
+        .select('id, date_examen, vue, zone, legende, mesure, created_at')
+        .in('patient_id', patientIds).eq('categorie', 'photo_clinique').order('date_examen', { ascending: false }),
     ])
 
   return NextResponse.json({
@@ -127,6 +140,9 @@ export async function GET() {
     devis: devisRes.data ?? [],
     versements: versRes.data ?? [],
     forfaits_de_seances: packsRes.data ?? [],
+    lesions_cutanees_suivies: lesionsRes.data ?? [],
+    consentements_photographie: consentRes.data ?? [],
+    photographies_cliniques: photosRes.data ?? [],
   })
 }
 
@@ -321,6 +337,8 @@ export async function DELETE() {
       'lab_works',             // les travaux de prothèse ; la DÉPENSE reste
       'whatsapp_conversations',// les échanges (leurs messages en cascade)
       'actes_patient',         // le registre des actes dentaires (v101) — oublié jusqu'ici
+      'lesions_cutanees',      // la cartographie dermatologique (v114)
+      'consentements_photo',   // les consentements à la photographie (v114)
     ]
     const echecs: string[] = []
     for (const table of tablesMedicales) {
@@ -346,11 +364,19 @@ export async function DELETE() {
     await adminDb.from('recalls').delete().in('patient_id', patientIds)
 
     // Documents : supprime les fichiers du stockage PUIS les lignes en base
-    const { data: docs } = await adminDb
+    // Les photographies cliniques (v114) ont aussi une vignette : elle part
+    // avec l'image. Sans la migration, la colonne n'existe pas : on relit
+    // sans elle plutôt que de laisser les fichiers derrière soi.
+    const avecVignettes = await adminDb
       .from('patient_documents')
-      .select('file_path')
+      .select('file_path, miniature_path')
       .in('patient_id', patientIds)
-    const paths = (docs ?? []).map((d: { file_path: string }) => d.file_path).filter(Boolean)
+    let docs: { file_path: string; miniature_path?: string | null }[] | null = avecVignettes.data
+    if (avecVignettes.error && (avecVignettes.error.code === '42703' || avecVignettes.error.code === 'PGRST204')) {
+      docs = (await adminDb.from('patient_documents').select('file_path').in('patient_id', patientIds)).data
+    }
+    const paths = (docs ?? []).flatMap((d: { file_path: string; miniature_path?: string | null }) => [d.file_path, d.miniature_path ?? null])
+      .filter((p): p is string => !!p)
     if (paths.length > 0) {
       await adminDb.storage.from('patient-documents').remove(paths)
     }

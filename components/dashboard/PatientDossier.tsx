@@ -18,6 +18,9 @@ import VaccinationCard from '@/components/dashboard/VaccinationCard'
 import MilestonesCard from '@/components/dashboard/MilestonesCard'
 import DentalChart from '@/components/dashboard/DentalChart'
 import ImagerieDentaire from '@/components/dashboard/ImagerieDentaire'
+import CartographieDermato from '@/components/dermato/CartographieDermato'
+import PhotosDermato, { type DemandePhotos } from '@/components/dermato/PhotosDermato'
+import { estPhotoClinique } from '@/lib/cartographie'
 import { dentsAvecImage as calculerDentsAvecImage, type ImageDentaire } from '@/lib/imagerie'
 import AnamneseDentaire from '@/components/dashboard/AnamneseDentaire'
 import BandeauRisques from '@/components/dashboard/BandeauRisques'
@@ -58,7 +61,7 @@ import { BLOOD_GROUPS, MUTUELLES_MAROC, PAYMENT_METHOD_LABELS, RECALL_OUVERTS, i
   type Patient, type Appointment, type AppointmentStatus, type AppointmentAttendance, type ConsultationNote, type Prescription, type Recall, type PatientDocument, type VitalSign, type VitalDef, type SessionPackage } from '@/types'
 import { ArrowLeft, Phone, Mail, MapPin, CreditCard, ShieldCheck, Save, Check, Plus, X, BellRing,
   Pill, FileText, Paperclip, Download, Trash2, Activity, HeartPulse, Printer, RefreshCw, Calendar, Users, Ticket,
-  Pencil, Wallet, AlertTriangle, History, UserRound, FileSignature, ChevronDown, Syringe, FlaskConical, ScrollText, Sun } from 'lucide-react'
+  Pencil, Wallet, AlertTriangle, History, UserRound, FileSignature, ChevronDown, Syringe, FlaskConical, ScrollText, Sun, Camera, LocateFixed } from 'lucide-react'
 import HistoriqueModifications from '@/components/dashboard/HistoriqueModifications'
 import DemandeMotif from '@/components/shared/DemandeMotif'
 import {
@@ -71,7 +74,10 @@ import { motsRecherche, filtreMot } from '@/lib/recherche-patient'
 
 const DOC_BUCKET = 'patient-documents'
 
-type Onglet = 'suivi' | 'soins' | 'argent' | 'dossier' | 'infos' | 'chronologie' | 'historique'
+type Onglet = 'suivi' | 'soins' | 'argent' | 'dossier' | 'infos' | 'chronologie' | 'historique' | 'cartographie' | 'photos'
+
+/** Les onglets qu'une adresse peut ouvrir d'emblée (lien depuis une consultation). */
+const ONGLETS_DIRECTS: Onglet[] = ['cartographie', 'photos']
 
 // Une couleur par nature d'événement : la chronologie se parcourt à l'œil
 // avant de se lire, et c'est la pastille qui guide.
@@ -93,6 +99,7 @@ export default function PatientDossier({
   doctorInpe = null,
   facturation = false, resume = null, barreModes = null, visiteTerminee = null,
   ordonnanceHistorique = null,
+  ongletInitial = null,
 }: {
   doctorId: string
   doctorName: string
@@ -120,12 +127,19 @@ export default function PatientDossier({
   /** Ouvre l'historique sur les versions de cette ordonnance (lien « Toutes
    *  les versions » de l'éditeur d'ordonnance). */
   ordonnanceHistorique?: string | null
+  /** « cartographie » ou « photos » : ouvert depuis la consultation dermatologique. */
+  ongletInitial?: string | null
 }) {
   const supabase = createClient()
   const router = useRouter()
   const patient = initialPatient
   // Onglet affiché, et bascule consultation / modification de la fiche.
-  const [onglet, setOnglet] = useState<Onglet>(ordonnanceHistorique ? 'historique' : 'suivi')
+  const [onglet, setOnglet] = useState<Onglet>(
+    ordonnanceHistorique ? 'historique'
+      : ONGLETS_DIRECTS.includes(ongletInitial as Onglet) && isDermatoDoctor(specialties) ? (ongletInitial as Onglet)
+      : 'suivi')
+  // La cartographie envoie vers les photos d'une lésion (voir, photographier).
+  const [demandePhotos, setDemandePhotos] = useState<DemandePhotos | null>(null)
   const [edition, setEdition] = useState(false)
   const isPsy = isPsychiatricDoctor(specialties)
   // Psychologue, kinésithérapeute… : ni ordonnances, ni titre de « Docteur »
@@ -890,10 +904,14 @@ export default function PatientDossier({
   // La dermatologie aussi : un psoriasis, une acné sous isotrétinoïne, un
   // suivi de nævus se relisent dans l'ordre, traitement après traitement.
   const avecChronologie = estGastro || estDentiste || estGeneraliste || estDermato
+  // Les photographies cliniques (dermatologie, v114) ont leur onglet, avec
+  // consentement, floutage et comparaison : elles ne se mêlent ni aux
+  // documents, ni à la chronologie, ni à la synthèse imprimable.
+  const documentsDuDossier = documents.filter((d) => !estPhotoClinique(d))
   const chronologie = avecChronologie
     ? construireChronologie({
         notes: consultNotes, prescriptions, certificates,
-        documents, vitals, recalls, aujourdhui: todayStr,
+        documents: documentsDuDossier, vitals, recalls, aujourdhui: todayStr,
         consultations: actesGastro.consultations.map((c) => ({
           id: c.id, jour: c.date_consultation, detail: c.motif,
           titre: 'Consultation', brouillon: c.statut === 'brouillon',
@@ -920,6 +938,14 @@ export default function PatientDossier({
   // passait devant la caisse pour aller chercher une radio.
   const onglets: { cle: Onglet; titre: string; icone: ReactNode }[] = [
     { cle: 'suivi', titre: 'Consultations', icone: <Calendar className="h-4 w-4" /> },
+    // Dermatologie : le schéma des lésions et leurs photos, juste après les
+    // consultations — c'est là qu'on les regarde, pendant la visite.
+    ...(estDermato
+      ? [
+          { cle: 'cartographie' as Onglet, titre: 'Cartographie', icone: <LocateFixed className="h-4 w-4" /> },
+          { cle: 'photos' as Onglet, titre: 'Photos', icone: <Camera className="h-4 w-4" /> },
+        ]
+      : []),
     // « Infos patient » : l'état civil, la couverture, la fusion des doublons
     // et le journal d'accès. PAS les antécédents — voir plus bas.
     { cle: 'infos', titre: 'Infos patient', icone: <UserRound className="h-4 w-4" /> },
@@ -943,7 +969,7 @@ export default function PatientDossier({
 
   /** Où revenir après avoir établi un document : ici, l'onglet d'où l'on part. */
   const retourIci = encodeURIComponent(`/patients/${patient.id}`)
-  const { visibles: docsVisibles, retires: docsRetires } = separerDocuments(documents)
+  const { visibles: docsVisibles, retires: docsRetires } = separerDocuments(documentsDuDossier)
   // Dermatologie : les repères du dossier, comptés sur ce qui est déjà
   // chargé — aucune requête de plus.
   const syntheseDuDossier = estDermato
@@ -1465,6 +1491,22 @@ export default function PatientDossier({
               </button>
             ))}
           </div>
+
+          {onglet === 'cartographie' && estDermato && (
+            <CartographieDermato
+              patientId={patient.id}
+              doctorId={doctorId}
+              onPhotos={(lesionId, action) => { setDemandePhotos((d) => ({ lesionId, action, n: (d?.n ?? 0) + 1 })); setOnglet('photos') }}
+            />
+          )}
+          {onglet === 'photos' && estDermato && (
+            <PhotosDermato
+              patientId={patient.id}
+              doctorId={doctorId}
+              demande={demandePhotos}
+              retourIci={`/patients/${patient.id}?onglet=photos`}
+            />
+          )}
 
           {onglet === 'suivi' && (
             <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-4 items-start">

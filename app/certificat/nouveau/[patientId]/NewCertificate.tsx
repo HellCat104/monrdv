@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SelectGroup, SelectLabel } from '@/components/ui/select'
-import { CERT_TEMPLATES, type FamilleDocument } from '@/lib/certificats'
+import { modelesDuPraticien, type FamilleDocument } from '@/lib/certificats'
 import { ArrowLeft, FileText, Printer } from 'lucide-react'
 
 interface Patient { id: string; first_name: string; last_name: string; age?: number | null; cin?: string | null; parent1_name?: string | null; parent2_name?: string | null }
@@ -24,7 +24,7 @@ function sansPrefixe(titre: string): string {
   return reste.charAt(0).toUpperCase() + reste.slice(1)
 }
 
-export default function NewCertificate({ doctorId, doctorName, patient, appointmentId, backHref, famille, resume }: {
+export default function NewCertificate({ doctorId, doctorName, patient, appointmentId, backHref, famille, resume, dermato = false, modeleDemande }: {
   doctorId: string; doctorName: string; patient: Patient; appointmentId: string | null; backHref: string
   /** Le dossier du patient déjà mis en forme, que les courriers insèrent sous
    *  le motif. Vide quand on ne sait rien de lui, ou hors courrier : les
@@ -33,7 +33,12 @@ export default function NewCertificate({ doctorId, doctorName, patient, appointm
   /** Ne montrer que les modèles de cette famille. Sans elle, tous — c'est le
    *  comportement des écrans qui n'ont pas encore de regroupement. */
   famille?: FamilleDocument
+  /** Ajoute les modèles réservés aux dermatologues (photographies médicales). */
+  dermato?: boolean
+  /** Un modèle précis à ouvrir d'emblée (lien « Imprimer le formulaire »). */
+  modeleDemande?: string
 }) {
+  const CERT_TEMPLATES = modelesDuPraticien(dermato)
   const supabase = createClient()
   const router = useRouter()
 
@@ -53,7 +58,7 @@ export default function NewCertificate({ doctorId, doctorName, patient, appointm
   // de départ. Sans ça, le médecin qui clique « Courrier » arrivait sur un
   // certificat de repos qu'il devait d'abord remplacer.
   const modeles = famille ? CERT_TEMPLATES.filter((t) => t.famille === famille) : CERT_TEMPLATES
-  const premier = modeles[0]?.key ?? 'repos'
+  const premier = (modeleDemande && modeles.some((t) => t.key === modeleDemande) ? modeleDemande : modeles[0]?.key) ?? 'repos'
 
   const [type, setType] = useState(premier)
   const [motif, setMotif] = useState('')

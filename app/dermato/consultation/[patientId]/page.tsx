@@ -15,6 +15,7 @@ import { canAccess } from '@/lib/plan'
 import { isDermatoDoctor, specialitesDu } from '@/types'
 import { colonneAbsente, tableAbsente } from '@/lib/migrations'
 import ConsultationStructuree from '@/components/consultation/ConsultationStructuree'
+import { identifiantLesion, libelleZone } from '@/lib/cartographie'
 import {
   RUBRIQUES_DERMATO, COLONNES_V113, rubriquesSansV113, tramesDuMedecin, repriseDuDossierDermato,
   type ModeleConsultation,
@@ -85,11 +86,17 @@ export default async function PageConsultationDermato({
 
   // La v113 est-elle passée ? Sans elle, on garde les rubriques que la base
   // connaît déjà, et on le dit — plutôt qu'un enregistrement qui échoue.
-  const [sonde, modeles] = await Promise.all([
+  const [sonde, modeles, lesionsRes, photosRes] = await Promise.all([
     supabase.from('consultations').select(COLONNES_V113.join(', ')).limit(1),
     supabase.from('consultation_modeles').select('id, nom, remplace, champs')
       .eq('doctor_id', doctor.id).eq('branche', 'dermatologie').is('archive_le', null)
       .order('nom'),
+    // La cartographie (v114) : les lésions suivies, rappelées en tête de la
+    // consultation. Sans la migration, la requête échoue seule : pas d'encart.
+    supabase.from('lesions_cutanees').select('id, numero, vue, zone, type, taille')
+      .eq('patient_id', patient.id).eq('statut', 'suivie').order('numero'),
+    supabase.from('patient_documents').select('id', { count: 'exact', head: true })
+      .eq('patient_id', patient.id).eq('categorie', 'photo_clinique').is('archive_le', null),
   ])
   const v113 = !colonneAbsente(sonde.error?.code) && !tableAbsente(sonde.error?.code)
   const rubriques = v113 ? RUBRIQUES_DERMATO : rubriquesSansV113()
@@ -121,6 +128,12 @@ export default async function PageConsultationDermato({
     { label: 'Courrier au confrère', href: `/certificat/nouveau/${patient.id}?famille=courrier${apt}` },
   ]
 
+  const lesions = lesionsRes.error ? null : (lesionsRes.data ?? [])
+  const nbPhotos = photosRes.error ? 0 : (photosRes.count ?? 0)
+  const enTete = lesions && (
+    <EncartLesions patientId={patient.id} lesions={lesions as LesionCourte[]} nbPhotos={nbPhotos} />
+  )
+
   return (
     <div className="px-4 py-4">
       <ConsultationStructuree
@@ -137,7 +150,44 @@ export default async function PageConsultationDermato({
         avertissement={v113 ? null : 'La description des lésions, le type de visite et plusieurs rubriques attendent une mise à jour de la base (v113). Le reste s’enregistre normalement.'}
         adresseConsultation={`/dermato/consultation/${patient.id}`}
         liensDocuments={liensDocuments}
+        enTete={enTete}
       />
+    </div>
+  )
+}
+
+type LesionCourte = { id: string; numero: number | null; vue: string; zone: string; type: string | null; taille: string | null }
+
+/** Les lésions suivies du patient, en une ligne chacune, et l'accès au schéma
+ *  et aux photos — dans un nouvel onglet, pour ne rien perdre de la saisie. */
+function EncartLesions({ patientId, lesions, nbPhotos }: { patientId: string; lesions: LesionCourte[]; nbPhotos: number }) {
+  return (
+    <div className="bg-white border border-gray-100 rounded-xl p-4 space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-sm font-semibold text-primary-600 mr-auto">
+          Lésions suivies {lesions.length > 0 && <span className="text-gray-400 font-normal">({lesions.length})</span>}
+        </h2>
+        <a href={`/patients/${patientId}?onglet=cartographie`} target="_blank" rel="noopener"
+          className="text-xs px-2.5 py-1 rounded-lg border border-primary-200 text-primary-700 hover:bg-primary-50">
+          Cartographie
+        </a>
+        <a href={`/patients/${patientId}?onglet=photos`} target="_blank" rel="noopener"
+          className="text-xs px-2.5 py-1 rounded-lg border border-primary-200 text-primary-700 hover:bg-primary-50">
+          Photos{nbPhotos > 0 ? ` (${nbPhotos})` : ''}
+        </a>
+      </div>
+      {lesions.length === 0 ? (
+        <p className="text-xs text-gray-500">Aucune lésion suivie. Placez-les sur le schéma pour les retrouver d’une consultation à l’autre.</p>
+      ) : (
+        <ul className="flex flex-wrap gap-1.5">
+          {lesions.map((l) => (
+            <li key={l.id} className="text-xs rounded-lg bg-rose-50 text-rose-800 px-2 py-1">
+              <strong>{identifiantLesion(l)}</strong>{l.type ? ` · ${l.type}` : ''} · {libelleZone(l.vue, l.zone)}{l.taille ? ` · ${l.taille}` : ''}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-[11px] text-gray-400">S’ouvrent dans un nouvel onglet : la consultation reste ici, telle quelle.</p>
     </div>
   )
 }
