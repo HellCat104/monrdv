@@ -53,7 +53,17 @@ const securityHeaders = [
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: https:",
       "font-src 'self'",
-      "connect-src 'self' https://*.supabase.co https://api.resend.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com",
+      // Google Analytics 4 : constaté le 08-12-2026 en production, les mesures
+      // d'audience partaient vers analytics.google.com (le « *. » ne couvre pas
+      // le domaine nu), www.google.com et stats.g.doubleclick.net, et étaient
+      // TOUTES bloquées. Hôtes nommés un à un plutôt que les jokers
+      // *.google.com / *.g.doubleclick.net de la doc Google
+      // (developers.google.com/tag-platform/security/guides/csp).
+      // Sentry : même constat le même jour, les rapports d'erreurs du
+      // navigateur étaient refusés (pas de tunnelRoute, envoi direct). Hôte
+      // d'ingestion de NOTRE organisation seulement, tiré du DSN — à changer
+      // si le DSN change d'organisation ou de région.
+      "connect-src 'self' https://*.supabase.co https://api.resend.com https://www.google-analytics.com https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com https://www.googletagmanager.com https://www.google.com https://stats.g.doubleclick.net https://o4511475246694400.ingest.de.sentry.io",
       "frame-ancestors 'none'",
     ].join('; '),
   },
