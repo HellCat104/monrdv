@@ -46,6 +46,7 @@ const MODULES = [
   'lib/file-attente.ts',
   'lib/motifs-dossier.ts',
   'lib/medecins-accueil.ts',
+  'lib/villes-accueil.ts',
   'lib/presence.ts',
   'lib/plan.ts',
   'lib/dermato.ts',

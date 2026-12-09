@@ -69,6 +69,10 @@ function RechercheContent() {
     }
   }
 
+  // La recherche réellement lancée (l'adresse), pas les listes en cours de modification.
+  const villeCherchee = searchParams.get('ville') || ''
+  const specCherchee = searchParams.get('specialite') || ''
+
   function handleSearch(e: React.FormEvent) {
     e.preventDefault()
     const params = new URLSearchParams()
@@ -168,8 +172,28 @@ function RechercheContent() {
         ) : doctors.length === 0 ? (
           <div className="text-center py-16">
             <Stethoscope className="h-12 w-12 text-gray-300 mx-auto mb-3" />
-            <p className="text-gray-500 font-medium">Aucun médecin trouvé</p>
-            <p className="text-gray-400 text-sm mt-1">Essayez avec un autre terme</p>
+            {/* Arrivée depuis une carte « ville » de l'accueil : la ville
+                n'a peut-être encore aucun praticien inscrit. On le dit, et
+                on propose d'élargir sans perdre la spécialité choisie. */}
+            {villeCherchee && !searchParams.get('q') ? (
+              <>
+                <p className="text-gray-600 font-medium">
+                  Aucun {specCherchee ? specCherchee.toLowerCase() : 'médecin'} à {villeCherchee} pour l’instant sur MonRDV.
+                </p>
+                <p className="text-gray-400 text-sm mt-1">De nouveaux praticiens s’inscrivent régulièrement.</p>
+                <Link
+                  href={specCherchee ? `/recherche?specialite=${encodeURIComponent(specCherchee)}` : '/recherche'}
+                  className="inline-flex items-center mt-5 min-h-11 px-5 rounded-xl bg-primary-500 hover:bg-primary-600 text-white text-sm font-semibold"
+                >
+                  Voir {specCherchee ? 'cette spécialité' : 'les médecins'} dans toutes les villes
+                </Link>
+              </>
+            ) : (
+              <>
+                <p className="text-gray-500 font-medium">Aucun médecin trouvé</p>
+                <p className="text-gray-400 text-sm mt-1">Essayez avec un autre terme</p>
+              </>
+            )}
           </div>
         ) : (
           <div className="space-y-4">

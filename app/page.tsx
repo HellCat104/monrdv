@@ -131,7 +131,7 @@ export default async function HomePage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
       />
-      <HomePageClient onglets={accueil.onglets} villes={accueil.villes}>
+      <HomePageClient villes={accueil.villes}>
         <MaillageSEO villes={villes} specialites={specialites} combinaisons={combinaisons} />
         <FAQ />
       </HomePageClient>

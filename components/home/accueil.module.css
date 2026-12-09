@@ -163,9 +163,82 @@
   transform: translateX(6px);
 }
 
+/* Cartes des villes : la maquette s'approche d'un rien au survol. */
+.carteVille {
+  border: 1px solid #e3eef7;
+  transition: box-shadow .35s, transform .35s;
+}
+
+.carteVille:hover {
+  box-shadow: 0 22px 44px -24px rgba(3, 52, 94, .35);
+}
+
+.carteVille:active {
+  transform: scale(.985);
+}
+
+.maquette {
+  transform-box: view-box;
+  transform-origin: 50% 100%;
+  transition: transform .6s cubic-bezier(.2, .7, .2, 1);
+}
+
+.carteVille:hover .maquette {
+  transform: scale(1.045);
+}
+
+.puceVille {
+  background: rgba(255, 255, 255, .85);
+  color: #0b1324;
+  transition: background-color .25s, color .25s, transform .35s;
+}
+
+.carteVille:hover .puceVille {
+  background: #0b1324;
+  color: #fff;
+  transform: rotate(45deg);
+}
+
+.carteVille:hover .fleche {
+  transform: translateX(6px);
+}
+
+/* Vitrine des spécialités : l'objet se soulève, son ombre se resserre. */
+.objet {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transition: transform .35s cubic-bezier(.2, .7, .2, 1);
+}
+
+.ombreObjet {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  transition: transform .35s, opacity .35s;
+}
+
+.specialite:hover .objet,
+.specialite:focus-visible .objet {
+  transform: translateY(-5px) rotate(-4deg) scale(1.04);
+}
+
+.specialite:hover .ombreObjet,
+.specialite:focus-visible .ombreObjet {
+  transform: scale(.78);
+  opacity: .09;
+}
+
+.specialite:active .objet {
+  transform: translateY(-1px) scale(.97);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .leve,
-  .fleche {
+  .fleche,
+  .carteVille,
+  .maquette,
+  .puceVille,
+  .objet,
+  .ombreObjet {
     transition: none;
   }
 }

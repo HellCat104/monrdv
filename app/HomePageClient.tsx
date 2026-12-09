@@ -12,16 +12,19 @@
 //     MONTRE des morceaux du vrai produit plutôt que des pictogrammes ;
 //   - aucune promesse que le produit ne tient pas (réservation sans compte et
 //     validation des médecins sur justificatif vérifiées dans le code) ;
-//   - aucun médecin inventé : la section « près de chez vous » est tirée des
-//     praticiens réels, ou n'apparaît pas.
+//   - aucun médecin inventé : les cartes des villes mènent à la vraie
+//     recherche (/recherche?ville=…), qui ne liste que des praticiens réels ;
+//   - le relief des villes et des spécialités est dessiné en code, dans une
+//     seule matière et une seule lumière (Monuments.tsx, Specialites3D.tsx).
 
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
-import { ArrowRight, Baby, Bell, CalendarCheck, Check, Lock, RefreshCw, Stethoscope } from 'lucide-react'
+import { ArrowRight, Bell, CalendarCheck, Check, Lock, RefreshCw } from 'lucide-react'
 import { LogoMonRDV } from '@/components/shared/LogoMonRDV'
 import { RechercheAccueil } from '@/components/home/RechercheAccueil'
-import { MedecinsProches } from '@/components/home/MedecinsProches'
-import type { OngletAccueil } from '@/lib/medecins-accueil'
+import { VillesAccueil } from '@/components/home/VillesAccueil'
+import { IllustrationSpecialite, type CleSpecialite } from '@/components/home/Specialites3D'
+import { lienSpecialite } from '@/lib/villes-accueil'
 import { fichierPublic } from '@/lib/fichiers-publics'
 import s from '@/components/home/accueil.module.css'
 
@@ -33,15 +36,6 @@ const LOGO_M = 'M33 55V20h8.1l8.9 20.7L58.9 20H67v35h-6.3V33.2L52.2 52h-4.4L39.3
 const LOGO_TRACE = 'M28 74h17l4.5-7 5 16 4-9h13'
 const H2 = 'text-[26px] sm:text-[44px] leading-[1.08] tracking-[-0.04em] font-bold text-[#0b1324] [text-wrap:balance]'
 const PASTILLE = 'absolute -top-2.5 -right-2 w-[22px] h-[22px] rounded-full bg-sky-500 text-white text-xs font-bold flex items-center justify-center ring-[3px] ring-white'
-
-// lucide-react 0.363 n'a pas de dent : tracé maison, même épaisseur de trait.
-function Dent({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
-      <path d="M7 3c-2 0-3.5 1.6-3.5 4 0 3 1.5 5 2 8 .4 2.6 1 6 2.5 6s1.5-4 4-4 2.5 4 4 4 2.1-3.4 2.5-6c.5-3 2-5 2-8 0-2.4-1.5-4-3.5-4-2 0-3 1-5 1S9 3 7 3Z" />
-    </svg>
-  )
-}
 
 /** Le logo en relief : la tuile bleue du logo, épaissie et éclairée. */
 function Logo3D({ taille, rayon }: { taille: number; rayon: number }) {
@@ -139,17 +133,25 @@ const PREUVES: { titre: string; texte: string; visuel: React.ReactNode }[] = [
   },
 ]
 
-const AUTRES_SPECIALITES = ['Cardiologue', 'Ophtalmologue', 'Dermatologue', 'Gastro-entérologue', 'Neurologue']
-const versRecherche = (sp: string) => `/recherche?specialite=${encodeURIComponent(sp)}`
-const PUCE_MOBILE = 'max-sm:min-h-11 max-sm:px-3.5 max-sm:rounded-full max-sm:border max-sm:border-slate-200'
+// La vitrine : le libellé est la valeur EXACTE de SPECIALITES_LIST, celle que
+// /recherche présélectionne et que /api/search compare.
+const VITRINE: { cle: CleSpecialite; specialite: string; indice: string }[] = [
+  { cle: 'pediatre', specialite: 'Pédiatre', indice: 'Bébés, enfants, vaccins' },
+  { cle: 'dentiste', specialite: 'Dentiste', indice: 'Soins, détartrage, urgences' },
+  { cle: 'cardiologue', specialite: 'Cardiologue', indice: 'Cœur, tension, essoufflement' },
+  { cle: 'dermatologue', specialite: 'Dermatologue', indice: 'Peau, cheveux, ongles' },
+  { cle: 'ophtalmologue', specialite: 'Ophtalmologue', indice: 'Vue, lunettes, fond d’œil' },
+  { cle: 'gynecologue', specialite: 'Gynécologue', indice: 'Suivi, grossesse, contraception' },
+  { cle: 'psychiatre', specialite: 'Psychiatre', indice: 'Anxiété, sommeil, humeur' },
+  { cle: 'gastro', specialite: 'Gastro-entérologue', indice: 'Digestion, estomac, intestins' },
+]
 
 // Le contenu de référencement est calculé côté serveur (il interroge la base) :
 // il est donc passé en enfant et rendu juste avant le pied de page.
 export default function HomePageClient({
-  children, onglets = [], villes = [],
+  children, villes = [],
 }: {
   children?: React.ReactNode
-  onglets?: OngletAccueil[]
   villes?: { href: string; nom: string }[]
 }) {
   const [patientName, setPatientName] = useState<string | null>(null)
@@ -280,49 +282,44 @@ export default function HomePageClient({
         </section>
 
         {/* ── Spécialités ── */}
+        {/* Le généraliste reste la porte d'entrée, en grand ; les autres
+            spécialités forment une vitrine d'objets en relief posés sur une
+            même surface — pas une grille de cartes à icône. Les liens sont
+            ceux d'avant : /recherche?specialite=…, logique inchangée. */}
         <section id="specialites" className="scroll-mt-20 max-w-[1280px] mx-auto px-5 sm:px-8 pt-14 sm:pt-[120px]">
           <div className="flex flex-wrap justify-between items-end gap-4 sm:gap-6">
             <h2 className={H2}>Quel spécialiste recherchez-vous ?</h2>
             <p className="text-[15px] sm:text-base leading-relaxed text-slate-600 max-w-[380px]">Un doute ? Le médecin généraliste reste la bonne première porte. Il vous oriente si besoin.</p>
           </div>
-          <div className="grid gap-3 sm:gap-4 mt-6 sm:mt-11 grid-cols-2 lg:grid-cols-3">
-            <Link href={versRecherche('Médecin généraliste')} className={`${s.leve} col-span-2 lg:col-span-1 lg:row-span-2 relative overflow-hidden rounded-[22px] sm:rounded-[30px] bg-[#0369a1] text-white p-5 sm:p-[34px] min-h-[120px] lg:min-h-[380px] flex flex-col justify-between`}>
-              <div aria-hidden="true" className={`${s.tuile} absolute -right-4 -bottom-5 lg:-right-6 lg:-bottom-6 w-[110px] h-[110px] lg:w-[230px] lg:h-[230px] rounded-[30px] lg:rounded-[60px]`} style={{ transform: 'perspective(800px) rotateY(-20deg) rotateX(14deg) rotateZ(-8deg)', background: 'linear-gradient(145deg,#bae6fd 0%,#38bdf8 35%,#0369a1 100%)' }}>
-                <Stethoscope className="w-14 h-14 lg:w-[120px] lg:h-[120px]" strokeWidth={1.6} />
-              </div>
-              <div className="relative max-w-[70%] lg:max-w-none"><div className="text-xl sm:text-[30px] font-bold tracking-[-0.03em]">Médecin généraliste</div><div className="text-sm sm:text-base text-sky-50 mt-1 sm:mt-2 max-w-[240px] leading-normal">Consultation, suivi, certificats, renouvellements.</div></div>
+          <div className="grid gap-3 sm:gap-4 mt-6 sm:mt-11 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.35fr)]">
+            <Link href={lienSpecialite('Médecin généraliste')} className={`${s.leve} ${s.specialite} relative overflow-hidden rounded-[22px] sm:rounded-[30px] bg-[#0369a1] text-white p-5 sm:p-[34px] min-h-[128px] sm:min-h-[200px] lg:min-h-[420px] flex flex-col justify-between focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#0b1324] focus-visible:ring-offset-2`}>
+              <IllustrationSpecialite cle="generaliste" className="absolute -right-3 -bottom-4 w-[132px] h-[132px] sm:w-[190px] sm:h-[190px] lg:w-[250px] lg:h-[250px] lg:-right-5 lg:-bottom-5" />
+              <div className="relative max-w-[62%] lg:max-w-none"><div className="text-xl sm:text-[30px] font-bold tracking-[-0.03em]">Médecin généraliste</div><div className="text-sm sm:text-base text-sky-50 mt-1 sm:mt-2 max-w-[240px] leading-normal">Consultation, suivi, certificats, renouvellements.</div></div>
               <div className="relative hidden sm:flex items-center gap-2.5 text-[15px] font-bold">Voir les médecins <ArrowRight className={`${s.fleche} h-[18px] w-[18px]`} aria-hidden="true" /></div>
             </Link>
-            <Link href={versRecherche('Pédiatre')} className={`${s.leve} relative overflow-hidden rounded-[22px] sm:rounded-[30px] bg-[#fff4e8] p-[18px] sm:p-[30px] min-h-[96px] sm:min-h-[182px] flex flex-col justify-between gap-2`}>
-              <div aria-hidden="true" className="hidden sm:block absolute right-7 top-[26px]">
-                <div className={`${s.sphere} ${s.spherePeche} w-[86px] h-[86px] flex items-center justify-center text-white`}><Baby className="h-9 w-9" /></div>
-              </div>
-              <div className="text-[17px] sm:text-[26px] font-bold tracking-[-0.03em]">Pédiatre</div>
-              <div className="flex items-center gap-2.5 text-[13px] sm:text-[15px] font-semibold text-orange-900">Bébés, enfants, vaccins <ArrowRight className={`${s.fleche} hidden sm:block h-[18px] w-[18px]`} aria-hidden="true" /></div>
-            </Link>
-            <Link href={versRecherche('Dentiste')} className={`${s.leve} relative overflow-hidden rounded-[22px] sm:rounded-[30px] bg-slate-100 p-[18px] sm:p-[30px] min-h-[96px] sm:min-h-[182px] flex flex-col justify-between gap-2`}>
-              {/* Enveloppe : `.tuile` impose display:flex et l'emporterait sur `hidden`. */}
-              <div aria-hidden="true" className="hidden sm:block absolute right-[26px] top-6">
-                <div className={`${s.tuile} w-[72px] h-[72px] rounded-[22px] rotate-[8deg]`}><Dent className="h-[34px] w-[34px]" /></div>
-              </div>
-              <div className="text-[17px] sm:text-[26px] font-bold tracking-[-0.03em]">Dentiste</div>
-              <div className="flex items-center gap-2.5 text-[13px] sm:text-[15px] font-semibold text-slate-600">Soins, détartrage, urgences <ArrowRight className={`${s.fleche} hidden sm:block h-[18px] w-[18px]`} aria-hidden="true" /></div>
-            </Link>
-            <div className="col-span-2 rounded-[22px] sm:rounded-[30px] sm:border sm:border-slate-200 sm:p-2.5 flex flex-wrap sm:grid sm:grid-cols-3 gap-2 sm:gap-0.5">
-              {AUTRES_SPECIALITES.map((sp) => (
-                <Link key={sp} href={versRecherche(sp)} className={`${PUCE_MOBILE} flex justify-between items-center sm:px-[18px] sm:py-4 rounded-[18px] text-[15px] sm:text-[17px] font-semibold hover:bg-sky-50`}>
-                  {sp}<span className="hidden sm:inline text-slate-400" aria-hidden="true">→</span>
-                </Link>
-              ))}
-              <Link href="/recherche" className={`${PUCE_MOBILE} flex justify-between items-center sm:px-[18px] sm:py-4 rounded-[18px] text-[15px] sm:text-[17px] font-semibold text-[#0369a1] hover:bg-sky-50`}>
-                Toutes les spécialités<span className="hidden sm:inline" aria-hidden="true">→</span>
+            <div className="rounded-[22px] sm:rounded-[30px] bg-[#f2f8fd] p-1.5 sm:p-3">
+              <ul className="grid grid-cols-2 md:grid-cols-4">
+                {VITRINE.map((v) => (
+                  <li key={v.specialite}>
+                    <Link href={lienSpecialite(v.specialite)} className={`${s.specialite} group h-full flex max-md:items-center gap-1.5 md:gap-3 md:flex-col md:items-center md:text-center px-1.5 py-2 md:px-3 md:pt-4 md:pb-5 rounded-[18px] sm:rounded-[22px] transition-colors hover:bg-white focus-visible:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0369a1]`}>
+                      <IllustrationSpecialite cle={v.cle} className="shrink-0 w-[46px] h-[46px] md:w-[104px] md:h-[104px]" />
+                      <span className="min-w-0">
+                        <span className="block text-[13px] min-[400px]:text-[14px] sm:text-[17px] font-bold tracking-[-0.02em] text-[#0b1324] leading-tight">{v.specialite}</span>
+                        <span className="hidden md:block mt-1 text-[13px] leading-snug text-slate-500">{v.indice}</span>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              <Link href="/recherche" className="flex items-center justify-between md:justify-end gap-2 mx-1.5 md:mx-3 mt-1 md:mt-0 mb-1 px-2.5 md:px-0 min-h-11 text-[15px] font-semibold text-[#0369a1] hover:text-[#075985]">
+                Toutes les spécialités <ArrowRight className="h-[18px] w-[18px]" aria-hidden="true" />
               </Link>
             </div>
           </div>
         </section>
 
-        {/* ── Les médecins près de chez vous (praticiens réels) ── */}
-        <MedecinsProches onglets={onglets} />
+        {/* ── Les médecins près de chez vous : huit villes, vers la vraie recherche ── */}
+        <VillesAccueil />
 
         {/* ── Réserver, concrètement ── */}
         <section id="reserver" className="scroll-mt-20 max-w-[1280px] mx-auto px-5 sm:px-8 pt-14 sm:pt-[130px]">
