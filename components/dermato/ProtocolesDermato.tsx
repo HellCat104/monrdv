@@ -87,7 +87,7 @@ export default function ProtocolesDermato({ patientId, doctorId }: { patientId: 
       supabase.from('consultations').select('id, date_consultation, motif').eq('patient_id', patientId)
         .order('date_consultation', { ascending: false }).limit(30),
       supabase.from('appointments').select(COLONNES_RDV).eq('patient_id', patientId).eq('doctor_id', doctorId)
-        .order('date', { ascending: false }).limit(60),
+        .order('date', { ascending: false }).order('time', { ascending: true }).limit(60),
     ])
     if ((p.error && tableAbsente(p.error.code)) || (s.error && tableAbsente(s.error.code))) {
       setManqueMigration(true); setChargement(false); return
@@ -187,11 +187,36 @@ export default function ProtocolesDermato({ patientId, doctorId }: { patientId: 
     if (error) return messageErreurActe(error, 'La séance n’a pas pu être annulée.')
     if (!data?.length) { setAAnnuler(null); setErreur('Cette séance a changé depuis un autre écran. La liste est rechargée.'); charger(); return }
     setAAnnuler(null)
-    // Le rendez-vous ne s'annule pas tout seul : le patient vient peut-être
-    // pour autre chose ce jour-là. On le dit, avec la date.
-    const rdv = etatDe(se) === 'programmee' && se.appointment_id ? rdvSeances[se.appointment_id] : null
-    setInfo(rdv ? `Séance annulée. Son rendez-vous du ${formatDateShort(rdv.date)} reste dans l’agenda : annulez-le aussi si le patient ne doit pas venir.` : '')
+    // Décision d'Asmaa (9 déc. 2026) : une séance annulée n'a plus de
+    // rendez-vous — sinon le patient reçoit le rappel de la veille et vient
+    // pour rien. Le rendez-vous est annulé par la route habituelle de l'agenda
+    // (e-mail d'annulation sans motif, créneau proposé à la liste d'attente).
+    const r = await annulerRdvDesSeances([se])
+    setInfo(r.annules.length
+      ? `Séance annulée, et son rendez-vous du ${r.annules[0]} aussi : le patient ne recevra pas de rappel.`
+      : '')
+    if (r.echecs.length) setErreur(`Séance annulée, mais son rendez-vous n’a pas pu être annulé (${r.echecs[0]}). Annulez-le depuis l’agenda.`)
     await charger()
+  }
+
+  /** Annule les rendez-vous À VENIR des séances données (ceux d'une séance
+   *  annulée, ou d'un protocole arrêté). Un rendez-vous passé, déjà annulé ou
+   *  facturé n'est pas touché. */
+  async function annulerRdvDesSeances(ss: Seance[]): Promise<{ annules: string[]; echecs: string[] }> {
+    const annules: string[] = [], echecs: string[] = []
+    for (const se of ss) {
+      const rdv = etatDe(se) === 'programmee' && se.appointment_id ? rdvSeances[se.appointment_id] : null
+      if (!rdv || rdv.date < jour) continue
+      const res = await fetch(`/api/appointments/${rdv.id}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'cancelled' }),
+      }).catch(() => null)
+      if (res?.ok) annules.push(`${formatDateShort(rdv.date)}${rdv.time ? ' à ' + rdv.time.slice(0, 5) : ''}`)
+      else {
+        const j = res ? await res.json().catch(() => ({})) : {}
+        echecs.push((j as { error?: string }).error || `rendez-vous du ${formatDateShort(rdv.date)}`)
+      }
+    }
+    return { annules, echecs }
   }
 
   async function majSeance(se: Seance, champs: Record<string, unknown>, statutAttendu: Seance['statut'], defaut: string) {
@@ -474,7 +499,7 @@ export default function ProtocolesDermato({ patientId, doctorId }: { patientId: 
       <DemandeMotif
         ouvert={!!aAnnuler}
         titre="Annuler cette séance"
-        explication={<>La séance reste visible, barrée, avec votre motif. Vous pourrez la rétablir.</>}
+        explication={<>La séance reste visible, barrée, avec votre motif. Vous pourrez la rétablir. Si elle a un rendez-vous à venir, il est annulé aussi : le patient ne reçoit plus de rappel.</>}
         choix={MOTIFS_ANNULATION_SEANCE}
         libelleAction="Annuler la séance"
         danger
@@ -484,15 +509,20 @@ export default function ProtocolesDermato({ patientId, doctorId }: { patientId: 
       <DemandeMotif
         ouvert={!!aArreter}
         titre="Arrêter ce protocole"
-        explication={<>Les séances déjà faites restent au dossier ; celles qui sont prévues ne peuvent plus être réalisées tant que le protocole n’est pas repris.</>}
+        explication={<>Les séances déjà faites restent au dossier ; celles qui sont prévues ne peuvent plus être réalisées tant que le protocole n’est pas repris. Leurs rendez-vous à venir sont annulés : le patient ne reçoit plus de rappel.</>}
         choix={MOTIFS_ARRET}
         libelleAction="Arrêter le protocole"
         danger
         onValider={async (m) => {
           const motif = motifOuLibelle(m, MOTIFS_ARRET)
-          const r = await majProtocole(aArreter!, { statut: 'arrete', motif_arret: motif }, { motif, type: m.type })
+          const proto = aArreter!
+          const r = await majProtocole(proto, { statut: 'arrete', motif_arret: motif }, { motif, type: m.type })
           if (r) return r
           setAArreter(null)
+          const a = await annulerRdvDesSeances(seancesDe(proto.id).filter((x) => x.statut === 'prevue'))
+          if (a.annules.length) setInfo(`Protocole arrêté. Rendez-vous annulé${a.annules.length > 1 ? 's' : ''} : ${a.annules.join(', ')}.`)
+          if (a.echecs.length) setErreur(`Protocole arrêté, mais ${a.echecs.length} rendez-vous n’${a.echecs.length > 1 ? 'ont' : 'a'} pas pu être annulé${a.echecs.length > 1 ? 's' : ''} (${a.echecs[0]}). Annulez-les depuis l’agenda.`)
+          await charger()
         }}
         onFermer={() => setAArreter(null)}
       />
@@ -517,7 +547,7 @@ function RealisationSeance({ seance, protocole, lesions, consultations, rendezVo
     libelle: `${protocole.intitule} — séance ${seance.numero}`.slice(0, 200),
     indication: protocole.indication ?? '', localisation: protocole.localisation ?? '',
     lesion_id: protocole.lesion_id ?? '',
-    appointment_id: lie?.id ?? rendezVous.find((r) => r.date === jour)?.id ?? '',
+    appointment_id: lie?.id ?? rendezVous.find((r) => r.date === jour && r.actif)?.id ?? '',
   }
   return (
     <FormulaireActe

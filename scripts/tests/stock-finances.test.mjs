@@ -187,7 +187,9 @@ test('réservé au dermatologue : lots, historique, onglet Rentabilité', () => 
   assert.ok(lire('app/(dashboard)/stock/page.tsx').includes('dermato={dermato}'))
   assert.ok(lire('app/(dashboard)/statistiques/page.tsx').includes("...(dermato ? [{ id: 'rentabilite' as Tab"))
   const api = lire('app/api/dermato/rentabilite/route.ts')
-  assert.ok(api.includes("canAccess(doctor.plan, 'stats')") && api.includes('isDermatoDoctor(specialitesDu(doctor))'))
+  // Phase 10 : réservé au Cabinet complet (droit « records »), comme le reste de l'interface dermatologique.
+  assert.ok(api.includes("canAccess(doctor.plan, 'records')") && api.includes('isDermatoDoctor(specialitesDu(doctor))'))
+  assert.ok(lire('app/(dashboard)/statistiques/page.tsx').includes("setDermato(canAccess(doctor.plan, 'records') && isDermatoDoctor("))
   // Le comptoir ne force jamais une sortie sous zéro.
   assert.ok(!lire('app/api/cabinet/stock/[id]/mouvement/route.ts').includes('p_exception'))
 })

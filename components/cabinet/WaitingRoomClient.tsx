@@ -44,9 +44,12 @@ type Apt = Record<string, any>
  * l'accueil — et ce qui lui est propre : ouvrir la consultation.
  */
 export default function WaitingRoomClient({
-  role = 'secretaire', consultationsOuvertes = false,
+  role = 'secretaire', consultationsOuvertes = false, dermato = false,
 }: {
   role?: 'secretaire' | 'medecin'
+  /** Cabinet de dermatologie au Cabinet complet : les encarts des séances et
+   *  des rappels. Ailleurs, ils ne sont pas montés (ni leurs requêtes). */
+  dermato?: boolean
   /** Forfait Cabinet complet : le médecin ouvre la consultation d'ici. */
   consultationsOuvertes?: boolean
 } = {}) {
@@ -188,8 +191,8 @@ export default function WaitingRoomClient({
           n'existent que dans un cabinet de dermatologie, et seulement s'ils
           ont quelque chose à dire. Le médecin voit ses rappels sur son
           tableau de bord, avec leur motif. */}
-      <SeancesAProgrammer medecin={medecin} peutProgrammer={medecin || !!permissions?.manage_appointments} />
-      {!medecin && <RappelsAAppeler />}
+      {dermato && <SeancesAProgrammer medecin={medecin} peutProgrammer={medecin || !!permissions?.manage_appointments} />}
+      {dermato && !medecin && <RappelsAAppeler />}
 
       <div className="flex items-center justify-between flex-wrap gap-2">
         {/* Le rôle de l'écran, écrit. Deux écrans qui se ressemblent et dont

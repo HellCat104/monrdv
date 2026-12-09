@@ -8,6 +8,8 @@
 import { notFound, redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import WaitingRoomClient from '@/components/cabinet/WaitingRoomClient'
+import { canAccess } from '@/lib/plan'
+import { isDermatoDoctor, specialitesDu } from '@/types'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,8 +19,9 @@ export default async function PageSalleAttenteMedecin() {
   if (!user) redirect('/login')
 
   const { data: doctor } = await supabase
-    .from('doctors').select('id, plan').eq('email', user.email).single()
+    .from('doctors').select('id, plan, specialty, specialties').eq('email', user.email).single()
   if (!doctor) notFound()
 
-  return <WaitingRoomClient role="medecin" consultationsOuvertes={doctor.plan === 'complet'} />
+  const dermato = canAccess(doctor.plan, 'records') && isDermatoDoctor(specialitesDu(doctor))
+  return <WaitingRoomClient role="medecin" consultationsOuvertes={doctor.plan === 'complet'} dermato={dermato} />
 }

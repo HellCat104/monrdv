@@ -44,6 +44,8 @@ export interface RendezVousCourt {
   id: string; date: string; time: string | null
   amount_due: number | null; amount_paid: number | null
   invoice_no: string | null; quote_id: string | null
+  /** Ni annulé ni patient absent : un acte ne se rattache qu'à une visite qui a eu lieu. */
+  actif: boolean
   motif: string | null; tarif: number | null
 }
 interface ArticleCourt { id: string; nom: string; unite: string; quantite: number; prix_achat: number | null; peremption: string | null; suivi_lots?: boolean }
@@ -66,6 +68,14 @@ export async function ajouterPrixAuRdv(
   if (!r) return { ok: false, erreur: 'Aucun rendez-vous rattaché à cet acte.' }
   if (r.invoice_no) return { ok: false, erreur: 'Ce rendez-vous est déjà facturé : le prix de l’acte ne peut plus s’y ajouter.' }
   if (r.quote_id) return { ok: false, erreur: 'Ce rendez-vous est réglé sur un devis : ajoutez l’acte au devis.' }
+  // v120 : la base relit le rendez-vous sous verrou, additionne, pose la
+  // marque — tout ou rien. Deux ajouts rapprochés ne s'écrasent plus.
+  const rpc = await supabase.rpc('ajouter_acte_au_rdv', { p_acte: a.id })
+  if (!rpc.error) return { ok: true, du: Number(rpc.data) }
+  if (rpc.error.code !== '42883' && rpc.error.code !== 'PGRST202') {
+    return { ok: false, erreur: rpc.error.message || 'Le rendez-vous n’a pas pu être mis à jour.' }
+  }
+  // Base sans la v120 : l'ancien chemin.
   const pose = await supabase.from('actes_patient').update({ ajoute_au_rdv_le: new Date().toISOString() })
     .eq('id', a.id).is('ajoute_au_rdv_le', null).select('ajoute_au_rdv_le')
   if (pose.error || !pose.data?.length) return { ok: false, erreur: 'Le prix de cet acte a déjà été ajouté au rendez-vous.' }
@@ -92,9 +102,10 @@ export function lireRendezVous(r: Record<string, unknown>): RendezVousCourt {
     amount_due: n(r.amount_due), amount_paid: n(r.amount_paid),
     invoice_no: (r.invoice_no as string | null) ?? null, quote_id: (r.quote_id as string | null) ?? null,
     motif: ct?.name ?? null, tarif: n(ct?.default_price),
+    actif: r.status !== 'cancelled' && r.attendance !== 'absent',
   }
 }
-export const COLONNES_RDV = 'id, date, time, amount_due, amount_paid, invoice_no, quote_id, consultation_type:consultation_types(name, default_price)'
+export const COLONNES_RDV = 'id, date, time, status, attendance, amount_due, amount_paid, invoice_no, quote_id, consultation_type:consultation_types(name, default_price)'
 
 export function libelleRdv(r: RendezVousCourt): string {
   return `${formatDateShort(r.date)}${r.time ? ' à ' + r.time.slice(0, 5) : ''}${r.motif ? ' — ' + r.motif : ''}`
@@ -122,7 +133,9 @@ export function FormulaireActe({
   const [erreur, setErreur] = useState('')
   const [envoi, setEnvoi] = useState(false)
   const maj = (p: Partial<SaisieActeDermato>) => setS((x) => ({ ...x, ...p }))
-  const rdvDuJour = rendezVous.filter((r) => r.date === s.date_acte)
+  // Les rendez-vous annulés ou manqués ne sont pas proposés (sauf celui déjà
+  // rattaché, pour ne pas le perdre en silence en modifiant l'acte).
+  const rdvDuJour = rendezVous.filter((r) => r.date === s.date_acte && (r.actif || r.id === s.appointment_id))
   const lesionsActives = lesions.filter((l) => l.statut !== 'retiree' || l.id === s.lesion_id)
 
   async function valider() {
@@ -269,7 +282,7 @@ export default function ActesDermato({
       supabase.from('consultations').select('id, date_consultation, motif').eq('patient_id', patientId)
         .order('date_consultation', { ascending: false }).limit(30),
       supabase.from('appointments').select(COLONNES_RDV).eq('patient_id', patientId).eq('doctor_id', doctorId)
-        .order('date', { ascending: false }).limit(60),
+        .order('date', { ascending: false }).order('time', { ascending: true }).limit(60),
       supabase.from('stock_articles').select('*').eq('doctor_id', doctorId).eq('actif', true).order('nom'),
       supabase.from('patient_documents').select('acte_id').eq('patient_id', patientId).not('acte_id', 'is', null).is('archive_le', null),
     ])
@@ -403,7 +416,7 @@ export default function ActesDermato({
             appointment_id: formulaire.acte.appointment_id ?? '', description: formulaire.acte.description ?? '',
             compte_rendu: formulaire.acte.compte_rendu ?? '', prix: formulaire.acte.prix ? String(formulaire.acte.prix) : '',
             cout: formulaire.acte.cout !== null ? String(formulaire.acte.cout) : '',
-          } : { ...saisieVide(aujourdhui()), appointment_id: rendezVous.find((r) => r.date === aujourdhui())?.id ?? '' }}
+          } : { ...saisieVide(aujourdhui()), appointment_id: rendezVous.find((r) => r.date === aujourdhui() && r.actif)?.id ?? '' }}
           lesions={lesions} consultations={consultations} rendezVous={rendezVous}
           libelleAction="Enregistrer l’acte"
           extraPour={formulaire.acte ? undefined : (s) => s.type_acte === 'biopsie' && (

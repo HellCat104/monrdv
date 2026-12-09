@@ -44,6 +44,21 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   }
   if (!article) return NextResponse.json({ error: 'Article introuvable' }, { status: 404 })
 
+  // Article suivi par lots (v118, dermatologie) : une livraison ou un
+  // inventaire sans numéro de lot désaccorderait les lots du stock, et le
+  // rappel d'un lot (quels patients l'ont reçu) deviendrait faux. Ces deux
+  // gestes se font depuis l'écran Stock du médecin, qui demande le lot.
+  // Une sortie, elle, prend le lot le plus proche de la péremption.
+  if (sens !== 'sortie') {
+    const { data: lots, error: eLots } = await admin
+      .from('stock_articles').select('suivi_lots').eq('id', params.id).maybeSingle()
+    if (!eLots && (lots as { suivi_lots?: boolean } | null)?.suivi_lots) {
+      return NextResponse.json({
+        error: 'Cet article est suivi par lots : la réception et l’inventaire se font depuis l’écran Stock du médecin, avec le numéro de lot.',
+      }, { status: 409 })
+    }
+  }
+
   const { data, error } = await admin.rpc('stock_mouvement', {
     p_article: params.id,
     p_sens: sens,

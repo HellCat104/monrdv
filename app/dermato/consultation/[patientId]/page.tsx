@@ -23,7 +23,8 @@ import {
 
 /** D'où l'on vient. Une adresse du site, jamais une URL externe. */
 function retourSur(back?: string): string | null {
-  if (back && back.startsWith('/') && !back.startsWith('//')) return back
+  // « /\site.com » vaut « //site.com » pour le navigateur : refusé aussi.
+  if (back && /^\/(?![/\\])/.test(back) && !/[\u0000-\u001f]/.test(back)) return back
   return null
 }
 

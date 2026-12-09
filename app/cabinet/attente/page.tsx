@@ -1,5 +1,8 @@
 // Salle d'attente — file du jour : arrivé / en consultation / parti.
 import { getStaffContext } from '@/lib/cabinet'
+import { createAdminClient } from '@/lib/supabase/server'
+import { canAccess } from '@/lib/plan'
+import { isDermatoDoctor, specialitesDu } from '@/types'
 import WaitingRoomClient from '@/components/cabinet/WaitingRoomClient'
 
 export const dynamic = 'force-dynamic'
@@ -15,5 +18,11 @@ export default async function CabinetAttentePage() {
     return <p className="text-sm text-gray-500">Vous n’avez pas accès à la salle d’attente. Demandez au médecin d’activer cette permission.</p>
   }
 
-  return <WaitingRoomClient />
+  // Séances de protocole et patients à rappeler : cabinets de dermatologie au
+  // Cabinet complet seulement (les routes le vérifient aussi).
+  const { data: medecin } = await createAdminClient()
+    .from('doctors').select('plan, specialty, specialties').eq('id', ctx.doctor.id).maybeSingle()
+  const dermato = !!medecin && canAccess(medecin.plan, 'records') && isDermatoDoctor(specialitesDu(medecin))
+
+  return <WaitingRoomClient dermato={dermato} />
 }

@@ -37,12 +37,15 @@ import { FDI_UPPER, FDI_LOWER, FDI_UPPER_LAIT, FDI_LOWER_LAIT } from '@/lib/dent
 // codes de PostgREST changent de version en version, et trois copies de la
 // liste, c'est deux qui finissent périmées.
 import { colonneAbsente, tableAbsente } from '@/lib/migrations'
+import { jourMarocDe } from '@/lib/finances-dermato'
 import { lesionsDepuis, lesionRenseignee, SCORES_PAR_TRAME, type Lesion } from '@/lib/dermato'
 import ExamenLesions from '@/components/dermato/ExamenLesions'
 import DiagnosticsCim from '@/components/dermato/DiagnosticsCim'
 import ScoresDermato from '@/components/dermato/ScoresDermato'
 import { diagnosticsDepuis, type DiagnosticCode } from '@/lib/cim11'
 import { scoresDepuis, type ScoreSaisi } from '@/lib/scores-dermato'
+
+const NON_ENREGISTREE = 'La consultation n’a pas été enregistrée (session expirée ?). Ouvrez MonRDV dans un autre onglet pour vous reconnecter, puis revenez ici et réessayez.'
 
 interface PatientLite { id: string; first_name: string; last_name: string; age?: number | null }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -126,7 +129,7 @@ export default function ConsultationStructuree({
   const router = useRouter()
 
   const [id, setId] = useState<string | null>(existant?.id ?? null)
-  const [date, setDate] = useState<string>(existant?.date_consultation ?? new Date().toISOString().slice(0, 10))
+  const [date, setDate] = useState<string>(existant?.date_consultation ?? jourMarocDe(new Date().toISOString()))
   const [champs, setChamps] = useState<Record<string, string>>(() => {
     const depart: Record<string, string> = {}
     for (const r of rubriques) {
@@ -281,8 +284,12 @@ export default function ConsultationStructuree({
   async function envoyer(statut: 'brouillon' | 'validee', courant: string | null) {
     const unCoup = async (omettre: string[]) => {
       if (courant) {
-        const { error } = await supabase.from('consultations').update(corps(statut, omettre)).eq('id', courant)
+        // On compte les lignes : une session expirée ou une ligne hors de
+        // portée ne renvoie pas d'erreur, juste RIEN — et l'écran aurait
+        // affiché « Enregistré » sur une saisie perdue.
+        const { data, error } = await supabase.from('consultations').update(corps(statut, omettre)).eq('id', courant).select('id')
         if (error) throw error
+        if (!data || data.length !== 1) throw new Error(NON_ENREGISTREE)
         return courant
       }
       const { data, error } = await supabase.from('consultations').insert(corps(statut, omettre)).select('id').single()
@@ -330,7 +337,7 @@ export default function ConsultationStructuree({
     } catch (e) {
       setErreur(tableAbsente((e as { code?: string })?.code)
         ? 'Les consultations structurées attendent une migration de la base (v81).'
-        : 'L’enregistrement a échoué. Réessayez.')
+        : (e as Error)?.message === NON_ENREGISTREE ? NON_ENREGISTREE : 'L’enregistrement a échoué. Réessayez.')
     } finally { setEnCours(false) }
   }
 
@@ -349,7 +356,7 @@ export default function ConsultationStructuree({
     } catch (e) {
       setErreur(tableAbsente((e as { code?: string })?.code)
         ? 'Les consultations structurées attendent une migration de la base (v81).'
-        : 'L’enregistrement a échoué. Réessayez.')
+        : (e as Error)?.message === NON_ENREGISTREE ? NON_ENREGISTREE : 'L’enregistrement a échoué. Réessayez.')
       setEnCours(false)
     }
   }
@@ -434,7 +441,7 @@ export default function ConsultationStructuree({
           <h1 className="text-xl font-bold text-gray-900">{titre}</h1>
           <p className="text-sm text-gray-500">{patient.first_name} {patient.last_name}{patient.age != null ? ` · ${patient.age} ans` : ''}</p>
         </div>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {/* Avec une adresse de retour (dermatologie), l'aperçu enregistre
               d'abord, et le compte rendu ramène ICI : relire le brouillon
               avant de valider est justement ce qu'on vient faire. Sans elle,

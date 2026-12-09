@@ -15,7 +15,7 @@ Fichier de suivi du chantier « module Dermatologie complet ». Mis à jour à l
 | 7 | Biopsies et examens | Validée et mise en ligne le 8 déc. 2026 (v117 passée) |
 | 8 | Stocks et finances | Validée et mise en ligne le 8 déc. 2026 (v118 passée) |
 | 9 | Secrétariat et automatisations | Validée et mise en ligne le 8 déc. 2026 (v119 passée) |
-| 10 | Tests globaux, journée simulée | — |
+| 10 | Tests globaux, journée simulée | fait le 8 déc. 2026 — rapport ci-dessous ; v120 à passer |
 
 ---
 
@@ -417,6 +417,70 @@ Réutilisation : agenda, salle d’attente, sans-rendez-vous, urgences, statuts,
 - Vérification des types et compilation de production : OK.
 - Navigateur (aperçu fictif, supprimé) : secrétaire sans intitulé ni séance non enregistrée, médecin avec ; programmation de 2 séances ; « Traité » ; « Prendre RDV » depuis le dossier → « RDV le … à … » et boutons masqués ; création d’un protocole → formulaire ouvert, 3 séances cochées ; refus partiel affiché en orange ; séance en retard proposée à la date du jour ; téléphone 375 px sans défilement horizontal.
 - Non vérifié : parcours réel (rendez-vous créés en base, e-mail de confirmation) — à faire sur le compte de test après la v119.
+
+## Phase 10 — Tests globaux et optimisation (8 déc. 2026)
+
+**Méthode.**
+- Journée simulée complète sur le compte de test (acné, psoriasis, chute de cheveux, laser, biopsie, résultat anapath, protocole multi-séances, encaissement, suivi) : tout est relié au bon patient. Les 6 défauts relevés ont été corrigés (7b2bc6a, f5e1762), puis revérifiés un à un en ligne.
+- Cinq audits en lecture seule, un agent par domaine : permissions et sécurité, intégration et persistance, non-régression des autres spécialités, performance et affichage téléphone, multi-utilisateurs (secrétaire, multi-spécialités, patient).
+- Tests automatiques : 303 (dont 7 de phase 10), types, compilation complète. Migration v120 rejouée sur PostgreSQL jetable : 22/22.
+
+**Verdict des audits.**
+- Aucune faille critique : pas d'accès d'un médecin aux données d'un confrère par l'URL, rien de médical chez la secrétaire, aucune photo chez le patient.
+- Aucune régression critique pour les autres spécialités.
+
+**Corrigé en phase 10** (non encore en ligne ; v120 à passer) :
+1. Ajouter le prix d'un acte au rendez-vous : une seule transaction en base (v120 `ajouter_acte_au_rdv`, sous verrou). Avant, deux ajouts rapprochés s'écrasaient (défaut critique). Repli sur l'ancien chemin sans la v120.
+2. Consultation : un enregistrement qui ne touche aucune ligne (session expirée) est signalé, au lieu d'afficher « Enregistré ».
+3. Consultation sur téléphone : la barre de boutons passe à la ligne (« Valider » sortait de l'écran).
+4. Date du jour en heure marocaine (consultation, séances à programmer, rappels) ; entre 0 h et 1 h, c'était la veille.
+5. Acte et séance : les rendez-vous annulés ou manqués ne sont plus proposés ni choisis par défaut ; tri par heure.
+6. Retour après un document : l'adresse `/\site` (externe) est refusée (pages dermato).
+7. Comptoir : réception et inventaire refusés sur un article suivi par lots (sinon lots désaccordés et rappel de lot faux).
+8. Photos : un seul décodage à la fois à l'envoi (risque de plantage sur téléphone), vignettes différées, comparaison avant/après côte à côte sur téléphone.
+9. Onglet Rentabilité réservé au Cabinet complet (vide sans explication au forfait Agenda).
+10. Salle d'attente : les encarts séances et rappels ne sont montés (ni leurs requêtes) que dans un cabinet de dermatologie.
+11. Programmation des séances : en cas de coupure, le message invite à vérifier l'agenda au lieu d'affirmer que rien n'a été enregistré.
+12. v120 : index `acte_produits(patient_id)` et `seances_protocole(patient_id)` ; droits superflus retirés sur `consultation_modeles`, `lesions_cutanees`, `consentements_photo`.
+
+**Anomalies restantes à arbitrer** (décision métier ou chantier transversal) :
+- A. Encaissement : un premier encaissement, même un acompte, pose le n° de facture et bloque l'ajout du prix d'un acte. La facture est recalculée à chaque affichage et ne liste pas les actes, et tout l'encaissé est daté du dernier paiement. À trancher : « un acompte vaut-il facture ? », puis une table des versements et une facture figée.
+  → **Décidé le 9 déc. : un acompte vaut facture.** Comportement conservé (la v120 le garantit aussi en base). Reste ouvert : facture figée listant les actes, date de chaque versement.
+- B. Protocole arrêté, séance annulée ou réalisée en avance : son rendez-vous reste dans l'agenda (le patient reçoit le rappel). Proposer l'annulation du RDV lié.
+  → **Décidé et fait le 9 déc. :** annuler une séance annule son rendez-vous à venir ; arrêter un protocole annule ceux des séances prévues (route habituelle de l'agenda : e-mail d'annulation, créneau proposé à la liste d'attente ; RDV passé ou facturé non touché, échec affiché). Séance réalisée en avance : non traitée.
+- C. « Traité » chez la secrétaire ferme un rappel médical (surveillance, suivi anapath), sans trace ni réouverture. Prévoir des statuts distincts (« RDV pris » / « joint »), l'auteur, et la réouverture par le médecin.
+  → **Décidé le 9 déc. : conservé tel quel.**
+- D. Annuler un acte : ni retour en stock, ni retrait du prix. Marge faussée, rappel de lot incomplet (sorties de clôture sans patient).
+- E. Consultation : pas d'enregistrement automatique ni d'avertissement à la fermeture. Deux consultations possibles pour un même RDV (pas d'unicité en base, doublons existants à vérifier avant un index unique), pas de verrou entre deux onglets.
+- F. Fusion de fiches : numéros de lésion en double (deux « L1 »). Renumérotation à ajouter dans la fusion (migration).
+- G. Export patient (droit d'accès) : sans consultations structurées ni pathologies suivies ; photos listées deux fois ; texte d'une biopsie exporté avant la lecture du médecin. Le dossier imprimable et le .zip ignorent aussi la dermatologie (enjeu : déménagement des serveurs).
+  → **Décidé le 9 déc. : l'export doit tout contenir. Fait** : toutes les tables du dossier (consultations, pathologies, vaccinations, examens toutes branches, actes dentaires et dermato, parodonte, orthodontie, feuilles de soins, laboratoire, avoirs, WhatsApp, journal des modifications…), lues en `*` pour ne plus se vider en silence, photos plus répétées dans les documents, section en échec nommée. Seuls sortent les notes personnelles du praticien, les jetons et les chemins de stockage. Le texte d'une biopsie avant lecture du médecin est désormais inclus (tout contenir). Reste : le dossier imprimable et le .zip côté médecin.
+- H. Remarque du rendez-vous visible par le patient dans son espace (toutes spécialités).
+  → **Décidé le 9 déc. : conservé tel quel.**
+- I. Médecin dermatologue + autre spécialité : la dermatologie l'emporte (décision du 7 déc.), y compris le refus des sorties de stock sous zéro sur le stock dentaire.
+- J. Forfait et spécialité tenus par l'application seulement, pas par la base (défaut antérieur, étendu).
+- K. Secrétaire invitée par deux médecins : elle ne voit que le premier.
+- L. Mesure d'audience Google ouverte par la politique de sécurité (59b98c7) : vérifier les pages concernées et le consentement (CNDP).
+- M. Performance, pour toutes les spécialités :
+  - le code dermato (≈ 55 Ko compressés) est chargé à chaque dossier patient (chargement à la demande à faire) ;
+  - les onglets dermato relisent les mêmes données à chaque passage ;
+  - la visionneuse charge les photos en pleine taille (version « écran » à prévoir).
+- N. Mineurs :
+  - consentement photo modifiable après recueil ;
+  - photo déplaçable vers un autre patient sans contrôle du consentement ;
+  - un seul e-mail pour plusieurs séances programmées ;
+  - journal : programmations de la secrétaire attribuées au « système » ;
+  - zones de toucher < 24 px (étoile CIM, croix des scores, lésions) ;
+  - cartographie : la fiche s'ouvre sous le schéma sans défilement ;
+  - compte rendu : marges de 48 px sur téléphone ;
+  - libellé « Forme du consentement » affiché pour le mode du charting parodontal ;
+  - `suivi_lots` activable hors dermato par appel direct.
+
+**Non vérifié.**
+- Affichage réel à 375 px : la fenêtre Chrome est en plein écran ; vérifié par lecture des classes.
+- Écrans de la secrétaire et de l'espace patient en situation réelle (pas de connexion de test).
+- Envoi réel des e-mails.
+- Droits effectifs en base : requêtes de contrôle fournies dans la v120.
 
 ## Décisions architecturales
 

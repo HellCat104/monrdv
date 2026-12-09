@@ -98,6 +98,11 @@ export default function MesDonneesPage() {
           <p><strong>Rendez-vous :</strong> {data?.appointments?.length ?? 0} au total</p>
           <p><strong>Compte créé le :</strong> {data?.account?.created_at ? new Date(data.account.created_at).toLocaleDateString('fr-FR') : '—'}</p>
         </div>
+        {(data?.sections_indisponibles?.length ?? 0) > 0 && (
+          <p className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
+            Une partie de votre dossier n’a pas pu être lue ({data.sections_indisponibles.join(', ')}). Réessayez plus tard, ou demandez-la au cabinet.
+          </p>
+        )}
         <Button variant="outline" onClick={handleExport} className="flex items-center gap-2">
           <Download className="h-4 w-4" />
           Télécharger mes données (JSON)

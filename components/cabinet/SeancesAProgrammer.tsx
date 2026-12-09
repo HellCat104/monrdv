@@ -9,9 +9,10 @@
 //
 // N'existe que dans un cabinet de dermatologie, et seulement s'il y a quelque
 // chose à faire : une carte vide apprend à ne plus regarder cette zone.
+import { jourMarocDe } from '@/lib/finances-dermato'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { formatDateShort, getNowInMaroc } from '@/lib/utils'
+import { formatDateShort } from '@/lib/utils'
 import { aProgrammer, libelleNumero, libelleHeure, LIBELLES_ETAT_AGENDA, type EtatAgenda } from '@/lib/seances-agenda'
 import ProgrammerSeances, { type IssueProgrammation, type MotifCourt, type PosteCourt } from '@/components/dermato/ProgrammerSeances'
 import { Repeat } from 'lucide-react'
@@ -34,7 +35,7 @@ export default function SeancesAProgrammer({ medecin = false, peutProgrammer }: 
   const [ouvert, setOuvert] = useState<{ protocole: string; seance: string } | null>(null)
   const [message, setMessage] = useState<{ texte: string; issue: IssueProgrammation } | null>(null)
   const [erreur, setErreur] = useState('')
-  const jour = getNowInMaroc().toISOString().slice(0, 10)
+  const jour = jourMarocDe(new Date().toISOString())
 
   const charger = useCallback(async () => {
     try {

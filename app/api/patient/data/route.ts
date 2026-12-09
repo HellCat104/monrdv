@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { getNowInMaroc } from '@/lib/utils'
 import { format } from 'date-fns'
+import { nettoyer } from '@/lib/export-patient'
 import {
   proposerCreneauLibere, creneauDuRdv, effacerInscriptionsDesPatients, type CreneauLibere,
 } from '@/lib/waitlist'
@@ -18,8 +19,7 @@ import {
 //
 // Ce qui reste volontairement dehors : `appointments.doctor_notes`, les notes
 // personnelles du praticien. Elles ne sont pas destinées au dossier et
-// n'entrent pas dans le droit d'accès ; la projection ci-dessous ne les
-// demande pas. Les fichiers eux-mêmes ne sont pas embarqués non plus — trop
+// n'entrent pas dans le droit d'accès ; `nettoyer` les retire. Les fichiers eux-mêmes ne sont pas embarqués non plus — trop
 // lourds pour un JSON — mais leur inventaire l'est, pour que le patient sache
 // ce qui existe et puisse le réclamer.
 export async function GET() {
@@ -59,114 +59,132 @@ export async function GET() {
 
   const patientIds = (patients ?? []).map((p: any) => p.id)
 
-  const vide = { data: [] as any[] }
+  // ── TOUT LE DOSSIER (décision du 9 déc. 2026 : « l'export doit tout contenir »)
+  //
+  // Chaque table est lue en `*` et non par liste de colonnes : une colonne
+  // renommée ou pas encore créée faisait échouer la lecture ENTIÈRE, et la
+  // section arrivait vide chez le patient, en silence (c'est arrivé deux
+  // fois). `*` ne casse pas ; ce qui ne doit pas sortir est retiré après,
+  // par nom (voir `nettoyer`). Une section qui échoue quand même n'est plus
+  // muette : elle est nommée dans `sections_indisponibles`.
+  const indisponibles: string[] = []
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  type Reponse = { data: any[] | null; error: { code?: string; message?: string } | null }
+  async function lire(
+    section: string, table: string, colonnes: string,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    filtre: (q: any) => any, repli?: string,
+  ): Promise<any[]> {
+    if (patientIds.length === 0) return []
+    let r = await filtre(adminDb.from(table).select(colonnes)) as Reponse
+    // Une jointure refusée (relation absente sur cette base) : on relit la
+    // table seule plutôt que de perdre la section.
+    if (r.error && repli) r = await filtre(adminDb.from(table).select(repli)) as Reponse
+    if (r.error) {
+      // Table absente : branche non installée sur cette base, rien à rendre.
+      if (r.error.code === '42P01' || r.error.code === 'PGRST205') return []
+      console.error(`[export patient] ${section} :`, r.error.code, r.error.message)
+      indisponibles.push(section)
+      return []
+    }
+    return nettoyer(r.data ?? [])
+  }
+  const duPatient = (tri: string, asc = false) => (q: any) => q.in('patient_id', patientIds).order(tri, { ascending: asc })
+
   const [
-    aptRes, presRes, certRes, notesRes, vitalsRes, docsRes, recallsRes,
-    dentRes, histRes, devisRes, versRes, packsRes, lesionsRes, consentRes, photosRes,
-    actesDermRes, produitsRes, protocolesRes, seancesRes, examensDermRes,
-  ] = patientIds.length === 0
-    ? [vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide, vide]
-    : await Promise.all([
-      adminDb.from('appointments')
-        .select('id, date, time, status, notes, created_at, doctor:doctors(name, specialty)')
-        .in('patient_id', patientIds).order('date', { ascending: false }),
-      adminDb.from('prescriptions')
-        // Droit d'accès : TOUTES les versions, avec leur statut (v107).
-        .select('id, content, created_at, statut, version, motif_correction, finalisee_le, annulee_le, motif_annulation, doctor:doctors(name, specialty)')
-        .in('patient_id', patientIds).order('created_at', { ascending: false }),
-      adminDb.from('certificates')
-        .select('id, type, title, motif, content, created_at, doctor:doctors(name, specialty)')
-        .in('patient_id', patientIds).order('created_at', { ascending: false }),
-      adminDb.from('consultation_notes')
-        .select('id, note, signed_at, created_at, doctor:doctors(name, specialty)')
-        .in('patient_id', patientIds).order('created_at', { ascending: false }),
-      adminDb.from('vital_signs')
-        .select('id, measured_at, values, created_at')
-        .in('patient_id', patientIds).order('measured_at', { ascending: false }),
-      // Inventaire des fichiers, pas les fichiers : nom, type, date.
-      //
-      // `file_size` a longtemps été demandé ici alors que la colonne n'existait
-      // pas : la requête échouait à chaque appel et, le résultat étant lu en
-      // `docsRes.data ?? []`, l'inventaire des documents arrivait VIDE chez le
-      // patient, en silence. La colonne existe depuis la v62 (2026-10-01) ;
-      // la taille est donc de nouveau rendue. Une colonne retirée de la base
-      // reproduirait la panne : toute modification de cette projection doit
-      // s'accompagner d'une migration.
-      adminDb.from('patient_documents')
-        .select('id, file_name, file_type, file_size, created_at, dents, type_image, date_examen')
-        .in('patient_id', patientIds).order('created_at', { ascending: false }),
-      adminDb.from('recalls')
-        .select('id, due_date, reason, status, sent_at, created_at')
-        .in('patient_id', patientIds).order('due_date', { ascending: false }),
-      adminDb.from('dental_charts').select('patient_id, teeth, updated_at').in('patient_id', patientIds),
-      adminDb.from('tooth_history')
-        .select('id, tooth, states_before, states_after, note, created_at')
-        .in('patient_id', patientIds).order('created_at', { ascending: false }),
-      adminDb.from('quotes')
-        .select('id, label, status, notes, created_at, items:quote_items(tooth, label, unit_price, quantity, done, done_at)')
-        .in('patient_id', patientIds).order('created_at', { ascending: false }),
-      adminDb.from('quote_payments')
-        .select('id, amount, payment_method, paid_at, invoice_no, note')
-        .in('patient_id', patientIds).order('paid_at', { ascending: false }),
-      adminDb.from('session_packages')
-        .select('id, label, total_sessions, used_sessions, amount, status, created_at')
-        .in('patient_id', patientIds).order('created_at', { ascending: false }),
-      // Dermatologie (v114). Requêtes à part : sans la migration, elles
-      // échouent seules et rendent une liste vide, sans emporter le reste.
-      adminDb.from('lesions_cutanees')
-        .select('numero, vue, zone, type, description, taille, decouverte_le, statut, retiree_le, motif_retrait, created_at')
-        .in('patient_id', patientIds).order('numero', { ascending: true }),
-      adminDb.from('consentements_photo')
-        .select('mode, portee, recueilli_le, note, retire_le, motif_retrait, created_at')
-        .in('patient_id', patientIds).order('recueilli_le', { ascending: false }),
-      // Les photographies : leur description, pas les images (comme les
-      // documents, l'inventaire seul part dans l'export).
-      adminDb.from('patient_documents')
-        .select('id, date_examen, vue, zone, legende, mesure, created_at')
-        .in('patient_id', patientIds).eq('categorie', 'photo_clinique').order('date_examen', { ascending: false }),
-      // Actes et protocoles dermatologiques (v116). Requêtes à part, comme
-      // ci-dessus : sans la migration, une liste vide et rien d'autre.
-      adminDb.from('actes_patient')
-        .select('id, date_acte, libelle, type_acte, categorie_acte, indication, localisation, description, compte_rendu, prix, statut, motif_annulation, created_at')
-        .in('patient_id', patientIds).not('type_acte', 'is', null).order('date_acte', { ascending: false }),
-      adminDb.from('acte_produits')
-        .select('acte_id, nom, lot, peremption, quantite, unite, retire_le, motif_retrait, created_at')
-        .in('patient_id', patientIds).order('created_at', { ascending: true }),
-      adminDb.from('protocoles_dermato')
-        .select('id, intitule, type_acte, categorie_acte, indication, localisation, frequence_jours, date_debut, prix_convenu, observations, statut, motif_arret, created_at')
-        .in('patient_id', patientIds).order('date_debut', { ascending: false }),
-      adminDb.from('seances_protocole')
-        .select('protocole_id, numero, date_prevue, statut, acte_id, realisee_le, observation, motif_annulation')
-        .in('patient_id', patientIds).order('numero', { ascending: true }),
-      // Biopsies et examens dermatologiques (v117). Sans la migration, une liste vide.
-      adminDb.from('resultats')
-        .select('id, type_resultat, libelle, statut, indication, laboratoire_nom, prescrit_le, preleve_le, envoye_le, attendu_le, recu_le, examine_le, resultat, conclusion_medecin, decision, suivi_complementaire, suivi_fait_le, acte_id, lesion_id, document_id, annule_le, motif_annulation, notes, created_at')
-        .in('patient_id', patientIds).eq('branche', 'dermato').order('created_at', { ascending: false }),
-    ])
+    rendezVous, ordonnances, certificats, notes, constantes, fichiers, rappels,
+    schemaDentaire, histDentaire, devis, versements, forfaits, lesions, consentements,
+    actes, produits, protocoles, seances, resultats, consultations, pathologies,
+    vaccinations, endoscopies, parodonte, orthodontie, feuillesSoins, laboratoire,
+    conversations, journal,
+  ] = await Promise.all([
+    lire('rendez-vous', 'appointments', '*, doctor:doctors(name, specialty)', duPatient('date'), '*'),
+    // Droit d'accès : TOUTES les versions des ordonnances, avec leur statut (v107).
+    lire('ordonnances', 'prescriptions', '*, doctor:doctors(name, specialty)', duPatient('created_at'), '*'),
+    lire('certificats', 'certificates', '*, doctor:doctors(name, specialty)', duPatient('created_at'), '*'),
+    lire('notes de consultation', 'consultation_notes', '*, doctor:doctors(name, specialty)', duPatient('created_at'), '*'),
+    lire('constantes', 'vital_signs', '*', duPatient('measured_at')),
+    // Inventaire des fichiers, pas les fichiers (trop lourds pour un JSON).
+    lire('documents', 'patient_documents', '*', duPatient('created_at')),
+    lire('rappels de suivi', 'recalls', '*', duPatient('due_date')),
+    lire('schéma dentaire', 'dental_charts', '*', duPatient('updated_at')),
+    lire('historique dentaire', 'tooth_history', '*', duPatient('created_at')),
+    lire('devis', 'quotes', '*, items:quote_items(*), echeances:quote_installments(*)', duPatient('created_at'), '*, items:quote_items(*)'),
+    lire('versements', 'quote_payments', '*', duPatient('paid_at')),
+    lire('forfaits de séances', 'session_packages', '*, utilisations:session_package_uses(*)', duPatient('created_at'), '*'),
+    lire('lésions suivies', 'lesions_cutanees', '*', duPatient('numero', true)),
+    lire('consentements photo', 'consentements_photo', '*', duPatient('recueilli_le')),
+    // Tous les actes : dentaires (v101) ET dermatologiques (v116). Le filtre
+    // « type_acte non nul » d'avant ne rendait que les seconds.
+    lire('actes', 'actes_patient', '*', duPatient('created_at')),
+    lire('produits utilisés', 'acte_produits', '*', duPatient('created_at', true)),
+    lire('protocoles de soins', 'protocoles_dermato', '*', duPatient('date_debut')),
+    lire('séances des protocoles', 'seances_protocole', '*', duPatient('numero', true)),
+    // Tous les résultats d'examens, toutes branches (et plus seulement la dermatologie).
+    lire('résultats d’examens', 'resultats', '*', duPatient('created_at')),
+    lire('consultations', 'consultations', '*, doctor:doctors(name, specialty)', duPatient('date_consultation'), '*'),
+    lire('pathologies suivies', 'patient_pathologies', '*', duPatient('created_at')),
+    lire('vaccinations', 'vaccinations', '*', duPatient('administre_le')),
+    lire('endoscopies', 'endoscopies', '*', duPatient('date_examen')),
+    lire('relevés parodontaux', 'perio_charts', '*', duPatient('charted_at')),
+    lire('orthodontie', 'ortho_treatments', '*, visites:ortho_visits(*)', duPatient('created_at'), '*'),
+    lire('feuilles de soins', 'care_sheets', '*, lignes:care_sheet_items(*)', duPatient('care_date'), '*'),
+    lire('travaux de laboratoire', 'lab_works', '*', duPatient('created_at')),
+    lire('conversations WhatsApp', 'whatsapp_conversations', '*, messages:whatsapp_messages(*)', duPatient('created_at'), '*'),
+    // L'historique des modifications de son dossier (v106) : qui a changé
+    // quoi, quand, et pourquoi.
+    lire('journal des modifications', 'journal_medical', '*', duPatient('created_at')),
+  ])
+
+  // Les avoirs n'ont pas de colonne patient : ils se retrouvent par rendez-vous.
+  const idsRdv = rendezVous.map((r: any) => r.id).filter(Boolean)
+  const avoirs = idsRdv.length === 0 ? [] : await lire('avoirs', 'credit_notes', '*', (q: any) => q.in('appointment_id', idsRdv).order('created_at', { ascending: false }))
+
+  // Les photographies sont des documents de catégorie « photo_clinique » :
+  // elles ont leur propre section, on ne les répète pas dans les documents.
+  const photos = fichiers.filter((d: any) => d.categorie === 'photo_clinique')
+  const documents = fichiers.filter((d: any) => d.categorie !== 'photo_clinique')
+  const actesDermato = actes.filter((a: any) => a.type_acte != null)
+  const actesDentaires = actes.filter((a: any) => a.type_acte == null)
 
   return NextResponse.json({
     account: { email: user.email, created_at: user.created_at },
     patients: patients ?? [],
-    appointments: aptRes.data ?? [],
-    ordonnances: presRes.data ?? [],
-    certificats: certRes.data ?? [],
-    notes_de_consultation: notesRes.data ?? [],
-    constantes: vitalsRes.data ?? [],
-    documents: docsRes.data ?? [],
-    rappels_de_suivi: recallsRes.data ?? [],
-    schema_dentaire: dentRes.data ?? [],
-    historique_dentaire: histRes.data ?? [],
-    devis: devisRes.data ?? [],
-    versements: versRes.data ?? [],
-    forfaits_de_seances: packsRes.data ?? [],
-    lesions_cutanees_suivies: lesionsRes.data ?? [],
-    consentements_photographie: consentRes.data ?? [],
-    photographies_cliniques: photosRes.data ?? [],
-    actes_dermatologiques: actesDermRes.data ?? [],
-    produits_utilises_pendant_les_actes: produitsRes.data ?? [],
-    protocoles_de_soins: protocolesRes.data ?? [],
-    seances_des_protocoles: seancesRes.data ?? [],
-    biopsies_et_examens: examensDermRes.data ?? [],
+    appointments: rendezVous,
+    consultations,
+    ordonnances,
+    certificats,
+    notes_de_consultation: notes,
+    constantes,
+    pathologies_suivies: pathologies,
+    vaccinations,
+    documents,
+    rappels_de_suivi: rappels,
+    resultats_d_examens: resultats,
+    endoscopies,
+    schema_dentaire: schemaDentaire,
+    historique_dentaire: histDentaire,
+    actes_dentaires: actesDentaires,
+    releves_parodontaux: parodonte,
+    orthodontie,
+    travaux_de_laboratoire: laboratoire,
+    feuilles_de_soins: feuillesSoins,
+    devis,
+    versements,
+    avoirs,
+    forfaits_de_seances: forfaits,
+    lesions_cutanees_suivies: lesions,
+    consentements_photographie: consentements,
+    photographies_cliniques: photos,
+    actes_dermatologiques: actesDermato,
+    produits_utilises_pendant_les_actes: produits,
+    protocoles_de_soins: protocoles,
+    seances_des_protocoles: seances,
+    // Rétrocompatibilité : l'ancienne clé ne contenait que la dermatologie.
+    biopsies_et_examens: resultats.filter((r: any) => r.branche === 'dermato'),
+    conversations_whatsapp: conversations,
+    journal_des_modifications: journal,
+    sections_indisponibles: indisponibles,
   })
 }
 

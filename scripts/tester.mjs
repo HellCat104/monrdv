@@ -29,6 +29,7 @@ const atelier = join(racine, '.tests-tmp')
 
 const MODULES = [
   'lib/preparation.ts',
+  'lib/export-patient.ts',
   'lib/espace-dentaire.ts',
   'lib/imagerie.ts',
   'lib/dental.ts',

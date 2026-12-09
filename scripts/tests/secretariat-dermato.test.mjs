@@ -131,7 +131,13 @@ test('patients à rappeler : jamais le motif du rappel, réservé aux cabinets d
   assert.match(src, /permissions\.patients_contact/)
   assert.match(src, /\.in\('status', RAPPELS_OUVERTS\)/)
   // Le médecin garde son encart (avec motif) : celui-ci n'est montré qu'à l'accueil.
-  assert.match(lire('components/cabinet/WaitingRoomClient.tsx'), /\{!medecin && <RappelsAAppeler \/>\}/)
+  // Phase 10 : et seulement dans un cabinet de dermatologie au Cabinet complet
+  // (les autres cabinets ne montent ni l'encart ni ses requêtes).
+  const salle = lire('components/cabinet/WaitingRoomClient.tsx')
+  assert.match(salle, /\{dermato && !medecin && <RappelsAAppeler \/>\}/)
+  assert.match(salle, /\{dermato && <SeancesAProgrammer /)
+  assert.match(lire('app/cabinet/attente/page.tsx'), /<WaitingRoomClient dermato=\{dermato\} \/>/)
+  assert.match(lire('app/(dashboard)/salle-attente/page.tsx'), /dermato=\{dermato\}/)
 })
 
 test('migration v119 : additive, programmation réservée au serveur', () => {

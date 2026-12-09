@@ -334,7 +334,7 @@ export default function PhotosDermato({
                       >
                         {urls[chemin]
                           // eslint-disable-next-line @next/next/no-img-element
-                          ? <img src={urls[chemin]} alt={p.legende || libelleZone(p.vue, p.zone) || 'Photographie clinique'} className={`h-full w-full object-cover ${flou ? 'blur-xl scale-110' : ''}`} />
+                          ? <img src={urls[chemin]} alt={p.legende || libelleZone(p.vue, p.zone) || 'Photographie clinique'} loading="lazy" decoding="async" className={`h-full w-full object-cover ${flou ? 'blur-xl scale-110' : ''}`} />
                           : <span className="absolute inset-0 animate-pulse bg-gray-200" />}
                         {flou && (
                           <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/20 text-[10px] font-semibold text-white">
@@ -612,10 +612,11 @@ function DepotPhotos({ patientId, doctorId, consentement, lesions, consultations
       const f = liste[i]
       setEtat(`Préparation de la photo ${i + 1} sur ${liste.length}…`)
       if (!/^image\//.test(f.type) && !/\.(heic|heif|jpe?g|png|webp)$/i.test(f.name)) { echecs.push(`${f.name} : ce n’est pas une image`); continue }
-      const [image, vignette] = await Promise.all([
-        redimensionnerEnJpeg(f, COTE_IMAGE, 0.92),
-        redimensionnerEnJpeg(f, COTE_VIGNETTE, 0.8),
-      ])
+      // L'une APRÈS l'autre : chaque appel décode la photo en pleine
+      // résolution (≈ 48 Mo pour 12 Mpx) ; les deux à la fois peuvent faire
+      // fermer l'onglet sur un téléphone modeste.
+      const image = await redimensionnerEnJpeg(f, COTE_IMAGE, 0.92)
+      const vignette = image ? await redimensionnerEnJpeg(f, COTE_VIGNETTE, 0.8) : null
       if (!image || !vignette) { echecs.push(`${f.name} : format non lu par le navigateur (enregistrez-la en JPEG)`); continue }
       if (image.size > DOC_MAX_OCTETS) { echecs.push(`${f.name} : trop lourde`); continue }
       setEtat(`Envoi de la photo ${i + 1} sur ${liste.length}…`)
@@ -920,8 +921,8 @@ function Comparaison({ paire, lesions, onFermer }: { paire: [PhotoClinique, Phot
   const colonne = (p: PhotoClinique, url: string | null, titre: string) => {
     const l = lesions.find((x) => x.id === p.lesion_id)
     return (
-      <div className="flex min-h-0 flex-1 flex-col items-center gap-2">
-        <p className="text-sm text-white"><span className="font-semibold">{titre}</span> · {formatDateShort(jourPhoto(p))}{l ? ` · ${identifiantLesion(l)}` : ''}</p>
+      <div className="flex min-h-0 min-w-0 flex-col items-center gap-2">
+        <p className="text-xs sm:text-sm text-white text-center"><span className="font-semibold">{titre}</span> · {formatDateShort(jourPhoto(p))}{l ? ` · ${identifiantLesion(l)}` : ''}</p>
         <ImageAnnotee url={url} reperes={reperes ? reperesValides(p.annotations) : []} alt={`${titre} — ${p.legende ?? ''}`} />
         <p className="text-xs text-white/70 text-center">{[libelleZone(p.vue, p.zone), p.mesure, p.legende].filter(Boolean).join(' · ')}</p>
       </div>
@@ -937,7 +938,9 @@ function Comparaison({ paire, lesions, onFermer }: { paire: [PhotoClinique, Phot
         <button onClick={onFermer} className="ml-auto rounded-full bg-white/10 p-2 text-white hover:bg-white/20" title="Fermer (Échap)"><X className="h-5 w-5" /></button>
       </div>
       <p className="pb-3 text-[11px] text-white/60">Deux images côte à côte, la plus ancienne à gauche. Aucune mesure ni interprétation automatique : la lecture reste celle du médecin.</p>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto md:flex-row">
+      {/* Côte à côte même sur téléphone : empilées, on ne voyait jamais les
+          deux images à la fois, ce qui est tout l'objet de la comparaison. */}
+      <div className="grid min-h-0 flex-1 grid-cols-2 gap-2 overflow-auto md:gap-4">
         {colonne(avant, urlAvant, 'Avant')}
         {colonne(apres, urlApres, 'Après')}
       </div>

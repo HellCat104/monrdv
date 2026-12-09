@@ -73,7 +73,7 @@ export default function ProgrammerSeances({
       }
       setErreur(d.error || 'Les rendez-vous n’ont pas pu être pris.')
     } catch {
-      setErreur('Connexion impossible : rien n’a été enregistré.')
+      setErreur('La connexion a été coupée avant la réponse : certains rendez-vous ont peut-être été pris. Vérifiez l’agenda avant de réessayer.')
     } finally {
       setEnvoi(false)
     }

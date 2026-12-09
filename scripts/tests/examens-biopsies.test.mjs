@@ -178,7 +178,9 @@ test('câblage : réservé à la dermatologie et au forfait Cabinet complet', ()
 test('export et journal : les examens dermatologiques suivent', () => {
   const exp = lire('app/api/patient/data/route.ts')
   assert.match(exp, /biopsies_et_examens/)
-  assert.match(exp, /\.eq\('branche', 'dermato'\)/)
+  // Depuis le 9 déc. 2026 l'export rend TOUS les résultats ; l'ancienne clé garde la dermatologie seule.
+  assert.match(exp, /biopsies_et_examens: resultats\.filter\(\(r: any\) => r\.branche === 'dermato'\)/)
+  assert.match(exp, /resultats_d_examens: resultats/)
   assert.equal(libelleChamp('preleve_le'), 'Prélevé le')
   assert.equal(libelleChamp('conclusion_medecin'), 'Lecture du médecin')
 })

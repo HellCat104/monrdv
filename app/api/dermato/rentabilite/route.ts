@@ -29,7 +29,7 @@ export async function GET(req: NextRequest) {
   const { data: doctor } = await supabase
     .from('doctors').select('id, plan, specialty, specialties').eq('email', user.email).single()
   if (!doctor) return NextResponse.json({ error: 'Médecin introuvable' }, { status: 404 })
-  if (!canAccess(doctor.plan, 'stats') || !isDermatoDoctor(specialitesDu(doctor))) {
+  if (!canAccess(doctor.plan, 'records') || !isDermatoDoctor(specialitesDu(doctor))) {
     return NextResponse.json({ error: 'Réservé aux dermatologues' }, { status: 403 })
   }
 

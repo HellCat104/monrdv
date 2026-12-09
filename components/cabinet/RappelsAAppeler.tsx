@@ -10,8 +10,9 @@
 //
 // « À appeler » : le patient n'a pas d'e-mail, personne d'autre ne le
 // préviendra. Les autres ont reçu (ou vont recevoir) l'e-mail automatique.
+import { jourMarocDe } from '@/lib/finances-dermato'
 import { useCallback, useEffect, useState } from 'react'
-import { formatDateShort, getNowInMaroc } from '@/lib/utils'
+import { formatDateShort } from '@/lib/utils'
 import { PhoneCall } from 'lucide-react'
 
 type Rappel = {
@@ -25,7 +26,7 @@ export default function RappelsAAppeler() {
   const [rappels, setRappels] = useState<Rappel[]>([])
   const [peutTraiter, setPeutTraiter] = useState(false)
   const [erreur, setErreur] = useState('')
-  const jour = getNowInMaroc().toISOString().slice(0, 10)
+  const jour = jourMarocDe(new Date().toISOString())
 
   const charger = useCallback(async () => {
     try {

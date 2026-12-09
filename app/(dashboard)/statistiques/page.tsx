@@ -285,7 +285,10 @@ export default function StatistiquesPage() {
         .then((d: { logoUrl?: string | null } | null) => setLogoUrl(d?.logoUrl ?? null))
         .catch((e) => console.error('[Statistiques] logo du cabinet illisible :', e))
       setInvoicing(canAccess(doctor.plan, 'invoicing'))
-      setDermato(isDermatoDoctor(specialitesDu(doctor as { specialty?: string | null; specialties?: string[] | null })))
+      // La rentabilité lit les actes et le stock : réservée, comme le reste de
+      // l'interface dermatologique, au Cabinet complet (au forfait Agenda,
+      // l'onglet resterait vide sans explication).
+      setDermato(canAccess(doctor.plan, 'records') && isDermatoDoctor(specialitesDu(doctor as { specialty?: string | null; specialties?: string[] | null })))
       setDoctorId(doctor.id)
       await loadCharges(doctor.id)
       await loadAll(doctor.id, period)
