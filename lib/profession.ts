@@ -24,10 +24,15 @@ export function professionalTitle(...specialties: (string | null | undefined)[])
   return isNonPrescriber(specialties) ? '' : 'Dr. '
 }
 
-/** Nom affiché, avec ou sans titre selon la profession. */
+// Nom saisi avec son titre (« Dr. Maryam… », « Docteur … », « Pr … ») :
+// on ne le rajoute pas une seconde fois.
+const TITRE_DEJA_SAISI = /^\s*(dr|docteur|pr|professeur)(\.|\s)/i
+
+/** Nom affiché, avec ou sans titre selon la profession — jamais « Dr. Dr. ». */
 export function displayName(
   name: string,
   ...specialties: (string | null | undefined)[]
 ): string {
+  if (TITRE_DEJA_SAISI.test(name ?? '')) return name.trim()
   return `${professionalTitle(...specialties)}${name}`
 }

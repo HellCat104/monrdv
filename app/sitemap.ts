@@ -1,6 +1,7 @@
 import { MetadataRoute } from 'next'
 import { createAdminClient } from '@/lib/supabase/server'
 import { SPECIALITE_SLUGS, VILLE_SLUGS } from '@/lib/seo-slugs'
+import { FILTRE_COMPTES_TEST } from '@/lib/comptes-test'
 
 // Régénéré au maximum une fois par heure (ISR) pour refléter les médecins actifs
 export const revalidate = 3600
@@ -43,6 +44,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       .select('slug, specialty, specialties, city')
       .eq('status', 'approved')
       .eq('subscription_status', 'actif')
+      .not('id', 'in', FILTRE_COMPTES_TEST)
 
     if (doctors && doctors.length > 0) {
       // Maps inverses nom → slug (pour reconstruire les URLs SEO)

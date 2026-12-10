@@ -468,7 +468,7 @@ export function BookingPageClient({ doctor, consultationTypes = [], categorie, w
               <div className="text-6xl">✅</div>
               <h3 className="text-xl font-bold text-gray-900">Rendez-vous confirmé !</h3>
               <p className="text-gray-600 text-sm">
-                Votre RDV avec <strong>Dr. {doctor.name}</strong> a bien été enregistré.
+                Votre RDV avec <strong>{displayName(doctor.name, doctor.specialty)}</strong> a bien été enregistré.
                 Un email de confirmation vous a été envoyé.
               </p>
               <div className="max-w-md mx-auto text-left">

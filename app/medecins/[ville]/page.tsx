@@ -27,6 +27,7 @@ import { typeSchemaPraticien } from '@/lib/seo-schema'
 import { LogoMonRDV } from '@/components/shared/LogoMonRDV'
 import { PhotoPraticien } from '@/components/shared/PhotoPraticien'
 import { MapPin, Clock } from 'lucide-react'
+import { FILTRE_COMPTES_TEST } from '@/lib/comptes-test'
 
 const APP_URL = (process.env.NEXT_PUBLIC_APP_URL || 'https://www.monrdv.co.ma').replace(/\/$/, '')
 
@@ -54,6 +55,7 @@ const tousLesPraticiens = cache(async (): Promise<Praticien[]> => {
       .select('id, name, specialty, specialties, slug, city, address, appointment_duration, photo_url')
       .eq('status', 'approved')
       .eq('subscription_status', 'actif')
+      .not('id', 'in', FILTRE_COMPTES_TEST)
     if (error) {
       console.error('[seo ville] lecture impossible :', error.message)
       return []

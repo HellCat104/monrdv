@@ -10,6 +10,7 @@ import type { Metadata } from 'next'
 import { SPECIALITE_SLUGS, VILLE_SLUGS, SLUG_MEDECIN_ALIAS } from '@/lib/seo-slugs'
 import { typeSchemaPraticien, actesBalises } from '@/lib/seo-schema'
 import { PHOTOS_BUCKET, photosValides } from '@/lib/cabinet-photos'
+import { estCompteTest } from '@/lib/comptes-test'
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://www.monrdv.co.ma'
 
@@ -48,6 +49,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title,
     description,
+    // Compte de test : la page reste joignable par lien, jamais indexée.
+    ...(estCompteTest(doctor.id) ? { robots: { index: false, follow: false } } : {}),
     keywords: [
       `${displayName(doctor.name, doctor.specialty)}`,
       `${doctor.specialty}${cityPart}`,

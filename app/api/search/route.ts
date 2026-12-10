@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/server'
+import { FILTRE_COMPTES_TEST, sansComptesTest } from '@/lib/comptes-test'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,7 +22,7 @@ export async function GET(req: NextRequest) {
   })
 
   if (!error) {
-    return NextResponse.json(data ?? [], { headers: CACHE })
+    return NextResponse.json(sansComptesTest((data ?? []) as { id?: string }[]), { headers: CACHE })
   }
 
   // 2) Repli si la fonction n'existe pas encore : recherche classique (toujours fonctionnelle)
@@ -30,6 +31,7 @@ export async function GET(req: NextRequest) {
     .select('id, name, specialty, slug, phone, city, appointment_duration, photo_url')
     .eq('status', 'approved')
     .eq('subscription_status', 'actif')
+    .not('id', 'in', FILTRE_COMPTES_TEST)
     .order('name', { ascending: true })
     .limit(50)
 

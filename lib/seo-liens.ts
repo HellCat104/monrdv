@@ -9,6 +9,7 @@
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { SPECIALITE_SLUGS, VILLE_SLUGS } from '@/lib/seo-slugs'
 import type { LienSEO } from '@/components/home/MaillageSEO'
+import { FILTRE_COMPTES_TEST } from '@/lib/comptes-test'
 
 interface LiensSEO {
   villes: LienSEO[]
@@ -74,6 +75,7 @@ export async function chargerLiensSEO(): Promise<LiensSEO> {
       .select('specialty, specialties, city')
       .eq('status', 'approved')
       .eq('subscription_status', 'actif')
+      .not('id', 'in', FILTRE_COMPTES_TEST)
 
     if (error) {
       console.error('[Accueil] maillage illisible :', error.message)

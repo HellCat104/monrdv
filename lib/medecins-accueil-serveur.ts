@@ -11,6 +11,7 @@
 
 import { clientGardable } from '@/lib/seo-liens'
 import { villesPourvues, type PraticienAccueil } from '@/lib/medecins-accueil'
+import { FILTRE_COMPTES_TEST } from '@/lib/comptes-test'
 
 export interface DonneesAccueil {
   villes: { href: string; nom: string }[]
@@ -23,6 +24,7 @@ export async function chargerMedecinsAccueil(): Promise<DonneesAccueil> {
       .select('city')
       .eq('status', 'approved')
       .eq('subscription_status', 'actif')
+      .not('id', 'in', FILTRE_COMPTES_TEST)
     if (error) {
       console.error('[Accueil] praticiens illisibles :', error.message)
       return { villes: [] }

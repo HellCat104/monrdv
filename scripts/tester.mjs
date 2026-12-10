@@ -47,6 +47,8 @@ const MODULES = [
   'lib/motifs-dossier.ts',
   'lib/medecins-accueil.ts',
   'lib/villes-accueil.ts',
+  'lib/comptes-test.ts',
+  'lib/profession.ts',
   'lib/presence.ts',
   'lib/plan.ts',
   'lib/dermato.ts',

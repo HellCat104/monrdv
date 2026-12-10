@@ -188,6 +188,21 @@ function RechercheContent() {
                   Voir {specCherchee ? 'cette spécialité' : 'les médecins'} dans toutes les villes
                 </Link>
               </>
+            ) : specCherchee && !searchParams.get('q') ? (
+              /* Spécialité seule : personne n'est encore inscrit dans cette
+                 spécialité. « Essayez un autre terme » n'aurait pas de sens. */
+              <>
+                <p className="text-gray-600 font-medium">
+                  Aucun {specCherchee.toLowerCase()} inscrit sur MonRDV pour l’instant.
+                </p>
+                <p className="text-gray-400 text-sm mt-1">De nouveaux praticiens s’inscrivent régulièrement.</p>
+                <Link
+                  href="/recherche"
+                  className="inline-flex items-center mt-5 min-h-11 px-5 rounded-xl bg-primary-500 hover:bg-primary-600 text-white text-sm font-semibold"
+                >
+                  Voir tous les médecins
+                </Link>
+              </>
             ) : (
               <>
                 <p className="text-gray-500 font-medium">Aucun médecin trouvé</p>
