@@ -33,6 +33,7 @@ import type { VitalDef } from '@/types'
 import type { RubriqueConsultation, TrameConsultation } from '@/lib/gastro'
 import { ENDOCRINO } from '@/lib/specialite-endocrino'
 import { CARDIO } from '@/lib/specialite-cardio'
+import { GYNECO } from '@/lib/specialite-gyneco'
 
 export type CleBranche =
   | 'endocrino' | 'cardio' | 'gyneco' | 'pneumo' | 'rhumato'
@@ -69,6 +70,23 @@ export interface ProgrammeSuivi {
   /** Une phrase sous le bouton d'activation. */
   aide: string
   echeances: EcheanceSuivi[]
+  /** Un suivi ANCRÉ sur une date d'une fiche (la DDR d'une grossesse) : il
+   *  n'a pas de bouton « Activer » — il existe tant que la fiche porte cette
+   *  date, et ses étapes (`jalons`) se placent à partir d'elle. */
+  ancre?: { fiche: string; champ: string }
+  jalons?: JalonSuivi[]
+}
+
+/** Une étape à faire UNE fois, dans une fenêtre comptée en semaines depuis la
+ *  date d'ancrage (« échographie du 2e trimestre : 20 à 25 SA »). */
+export interface JalonSuivi {
+  cle: string
+  label: string
+  /** Début et fin de la fenêtre, en semaines révolues depuis l'ancre. La fin
+   *  est incluse jusqu'au dernier jour de cette semaine (25 SA → 25 SA + 6 j). */
+  debut: number
+  fin: number
+  aide?: string
 }
 
 /** Un petit formulaire dont seule la DERNIÈRE version compte (schéma
@@ -83,12 +101,21 @@ export interface ChampFiche {
    *  que ce qui est présent, par son libellé — « HTA · Tabac actif », pas
    *  « Oui · Non · Oui ». */
   ouiNon?: boolean
+  /** Une date (AAAA-MM-JJ), saisie par un calendrier. Jamais dans le futur,
+   *  sauf `futur` (« à changer avant le… »). */
+  date?: boolean
+  futur?: boolean
   aide?: string
 }
 export interface FicheSuivi {
   cle: string
   titre: string
   champs: ChampFiche[]
+  /** Un résumé calculé (« 24 SA + 3 j · terme le 12/03/2027 ») à la place de
+   *  la simple liste des valeurs. */
+  resumer?: (donnees: Record<string, unknown>, aujourdhui: string) => string
+  /** Le libellé du bouton qui clôt la fiche (« Arrêté » par défaut). */
+  libelleArret?: string
 }
 
 export interface ConfigSpecialite {
@@ -138,7 +165,12 @@ export function ajouterMois(jour: string, n: number): string {
   return `${an}-${String(mois + 1).padStart(2, '0')}-${String(jj).padStart(2, '0')}`
 }
 
-function joursEntre(a: string, b: string): number {
+export function ajouterJours(jour: string, n: number): string {
+  const d = new Date(Date.parse(`${jour}T00:00:00Z`) + n * 86_400_000)
+  return d.toISOString().slice(0, 10)
+}
+
+export function joursEntre(a: string, b: string): number {
   return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000)
 }
 
@@ -308,13 +340,73 @@ export function phraseEcheance(e: EtatEcheance, formater: (jour: string) => stri
   }
 }
 
+/** La date d'ancrage d'un suivi ancré : la date portée par sa fiche en
+ *  vigueur, si elle est lisible et pas dans le futur. Null sinon — et le
+ *  suivi n'existe pas. */
+export function dateAncre(programme: ProgrammeSuivi, faits: FaitSuivi[], aujourdhui: string): string | null {
+  if (!programme.ancre) return null
+  const d = ficheEnVigueur(faits, programme.ancre.fiche).actuelle?.donnees?.[programme.ancre.champ]
+  if (typeof d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d))) return null
+  return d <= aujourdhui ? d : null
+}
+
+export type StatutJalon = 'en_retard' | 'maintenant' | 'a_venir' | 'fait'
+
+export interface EtatJalon {
+  jalon: JalonSuivi
+  /** Premier et dernier jour de la fenêtre. */
+  du: string
+  au: string
+  fait_le: string | null
+  /** Noté « sans objet » par le médecin (une HGPO non indiquée…). */
+  sansObjet: boolean
+  statut: StatutJalon
+}
+
+const ORDRE_JALON: Record<StatutJalon, number> = { en_retard: 0, maintenant: 1, a_venir: 2, fait: 3 }
+
+/** Où en sont les étapes d'un suivi ancré. Une étape n'est « faite » que par
+ *  un examen noté APRÈS l'ancre : l'échographie de la grossesse précédente ne
+ *  compte pas pour celle-ci. */
+export function etatJalons(programme: ProgrammeSuivi, faits: FaitSuivi[], aujourdhui: string): EtatJalon[] {
+  const ancre = dateAncre(programme, faits, aujourdhui)
+  if (!ancre || !programme.jalons) return []
+  const examens = actifs(faits).filter((f) => f.type === 'examen' && f.fait_le >= ancre && f.fait_le <= aujourdhui)
+  return programme.jalons
+    .map((j): EtatJalon => {
+      const du = ajouterJours(ancre, j.debut * 7)
+      const au = ajouterJours(ancre, j.fin * 7 + 6)
+      const notes = examens.filter((f) => f.donnees?.echeance === j.cle)
+        .sort((a, b) => a.fait_le.localeCompare(b.fait_le) || a.created_at.localeCompare(b.created_at))
+      const dernier = notes[notes.length - 1] ?? null
+      const fait = dernier?.fait_le ?? null
+      const statut: StatutJalon = fait ? 'fait' : aujourdhui > au ? 'en_retard' : aujourdhui >= du ? 'maintenant' : 'a_venir'
+      return { jalon: j, du, au, fait_le: fait, sansObjet: dernier?.donnees?.sans_objet === true, statut }
+    })
+    .sort((a, b) => ORDRE_JALON[a.statut] - ORDRE_JALON[b.statut] || a.du.localeCompare(b.du))
+}
+
+/** Une ligne lisible pour une étape. */
+export function phraseJalon(e: EtatJalon, formater: (jour: string) => string): string {
+  switch (e.statut) {
+    case 'en_retard': return `Non noté — prévu entre le ${formater(e.du)} et le ${formater(e.au)}`
+    case 'maintenant': return `À faire d’ici le ${formater(e.au)}`
+    case 'a_venir': return `À partir du ${formater(e.du)}`
+    case 'fait': return e.sansObjet ? 'Sans objet' : `Fait le ${formater(e.fait_le!)}`
+  }
+}
+
 /** Le résumé d'une fiche en une ligne : « Basale · 18 UI le soir ». */
-export function resumeFiche(fiche: FicheSuivi, donnees: Record<string, unknown> | null | undefined): string {
+export function resumeFiche(fiche: FicheSuivi, donnees: Record<string, unknown> | null | undefined, aujourdhui?: string): string {
   if (!donnees) return ''
+  // Une fiche « arrêtée » est une version vide : rien en cours.
+  if (!Object.values(donnees).some((v) => String(v ?? '').trim())) return ''
+  if (fiche.resumer) return fiche.resumer(donnees, aujourdhui ?? jourDe(new Date().toISOString()))
   return fiche.champs
     .map((c) => {
       const v = String(donnees[c.cle] ?? '').trim()
       if (c.ouiNon) return v === 'Oui' ? c.label : ''
+      if (c.date && /^\d{4}-\d{2}-\d{2}$/.test(v)) return `${c.label} : ${v.slice(8, 10)}/${v.slice(5, 7)}/${v.slice(0, 4)}`
       return v
     })
     .filter(Boolean)
@@ -412,7 +504,7 @@ export function resultatsScore(faits: FaitSuivi[], cle: string): { fait: FaitSui
  *
  *  Doit rester synchronisée avec brancheDeveloppee() (lib/plan.ts) et la
  *  fonction SQL branche_developpee (v121 et suivantes). */
-export const BRANCHES_SPECIALITE: ConfigSpecialite[] = [ENDOCRINO, CARDIO]
+export const BRANCHES_SPECIALITE: ConfigSpecialite[] = [ENDOCRINO, CARDIO, GYNECO]
 
 /** La branche de spécialité d'un médecin, s'il en a une. Un médecin à deux
  *  spécialités prend la première reconnue dans l'ordre de ses libellés. */

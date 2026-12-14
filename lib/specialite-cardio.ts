@@ -15,7 +15,8 @@
 // appareils). Pas de SCORE2 : ses tables de risque sont calibrées par région
 // européenne, et le Maroc n'en fait pas partie — un chiffre faux affiché avec
 // assurance serait pire que pas de chiffre. L'ECG et l'échocardiographie
-// faits au cabinet se décrivent dans la consultation (trame dédiée), et la
+// faits au cabinet se décrivent dans la consultation (chaque trame en pose
+// les questions — une seule trame se pose à la fois), et la
 // FEVG se saisit comme un résultat, pour sa courbe.
 //
 // ── CHA₂DS₂-VA, ET NON CHA₂DS₂-VASc ────────────────────────────────────────
@@ -27,6 +28,10 @@
 import type { ConfigSpecialite, ScoreSuivi } from '@/lib/specialites'
 
 const PREFIXE_FA = 'En cas de fibrillation atriale : '
+
+// Une seule trame se pose à la fois : les questions de l'ECG et de l'écho
+// faits au cabinet sont donc DANS chaque trame clinique, pas à côté.
+const ECG_ECHO = 'ECG — rythme et fréquence :\nConduction (PR, QRS, QTc) :\nRepolarisation :\nÉchocardiographie — FEVG :\nValves :\nPressions pulmonaires :\nConclusion :'
 
 export const CHA2DS2_VA: ScoreSuivi = {
   cle: 'cha2ds2va',
@@ -142,7 +147,7 @@ export const CARDIO: ConfigSpecialite = {
     { cle: 'allergies', label: 'Allergies', lignes: 2 },
     { cle: 'mesures', label: 'Constantes et résultats', lignes: 2, aide: 'Reprises du dossier, à corriger si vous remesurez' },
     { cle: 'examen_clinique', label: 'Examen clinique', lignes: 5 },
-    { cle: 'hypotheses', label: 'ECG et échocardiographie au cabinet', lignes: 4, aide: 'La trame « ECG et échocardiographie » pose les questions' },
+    { cle: 'hypotheses', label: 'ECG et échocardiographie au cabinet', lignes: 4, aide: 'Chaque trame en pose les questions' },
     { cle: 'diagnostic', label: 'Diagnostic', lignes: 2 },
     { cle: 'examens_demandes', label: 'Examens demandés', lignes: 3 },
     { cle: 'traitement', label: 'Traitement', lignes: 3 },
@@ -155,6 +160,7 @@ export const CARDIO: ConfigSpecialite = {
         motif: 'Douleur thoracique',
         histoire: 'Début et circonstances :\nType de douleur :\nIrradiation :\nDurée :\nFacteurs déclenchants (effort, repos) :\nSignes associés :',
         examen_clinique: 'Tension artérielle (bras droit / bras gauche) :\nFréquence cardiaque :\nAuscultation cardiaque :\nAuscultation pulmonaire :\nPouls périphériques :',
+        hypotheses: ECG_ECHO,
         examens_demandes: 'Troponine :\nÉpreuve d’effort :\nÉchocardiographie :\nCoroscanner :',
       },
     },
@@ -164,6 +170,7 @@ export const CARDIO: ConfigSpecialite = {
         motif: 'Hypertension artérielle',
         histoire: 'Ancienneté :\nTraitement et observance :\nAutomesure ou MAPA :\nSymptômes :',
         examen_clinique: 'Tension artérielle (bras droit / bras gauche) :\nFréquence cardiaque :\nPoids et IMC :\nSouffles vasculaires :\nŒdèmes :',
+        hypotheses: ECG_ECHO,
         examens_demandes: 'Créatinine et DFG :\nKaliémie :\nBilan lipidique :\nGlycémie à jeun :\nProtéinurie :',
         conduite: 'Objectif tensionnel :\nRègles hygiéno-diététiques :\nProchain contrôle :',
       },
@@ -174,6 +181,7 @@ export const CARDIO: ConfigSpecialite = {
         motif: 'Suivi de fibrillation atriale',
         histoire: 'Type (paroxystique, persistante, permanente) :\nSymptômes :\nAnticoagulant et observance :\nSaignements :\nStratégie (rythme ou fréquence) :',
         examen_clinique: 'Fréquence cardiaque :\nRythme à l’auscultation :\nTension artérielle :\nSignes d’insuffisance cardiaque :',
+        hypotheses: ECG_ECHO,
         examens_demandes: 'Créatinine :\nNFS :\nINR (sous AVK) :\nÉchocardiographie :',
       },
     },
@@ -183,6 +191,7 @@ export const CARDIO: ConfigSpecialite = {
         motif: 'Suivi d’insuffisance cardiaque',
         histoire: 'Dyspnée (stade NYHA) :\nOrthopnée :\nPrise de poids :\nTraitement et tolérance :\nHospitalisations :',
         examen_clinique: 'Poids :\nTension artérielle :\nFréquence cardiaque :\nCrépitants :\nTurgescence jugulaire :\nŒdèmes :',
+        hypotheses: ECG_ECHO,
         examens_demandes: 'NT-proBNP :\nCréatinine et kaliémie :\nÉchocardiographie (FEVG) :',
       },
     },
@@ -192,13 +201,18 @@ export const CARDIO: ConfigSpecialite = {
         motif: 'Palpitations ou malaise',
         histoire: 'Circonstances :\nDébut et fin (brutal, progressif) :\nDurée :\nPerte de connaissance :\nProdromes :\nTraumatisme :',
         examen_clinique: 'Tension artérielle couché / debout :\nFréquence cardiaque :\nAuscultation cardiaque :',
+        hypotheses: ECG_ECHO,
         examens_demandes: 'Holter ECG :\nÉchocardiographie :\nBilan biologique :',
       },
     },
     {
-      cle: 'ecg_echo', nom: 'ECG et échocardiographie au cabinet',
+      cle: 'preop', nom: 'Bilan préopératoire',
       champs: {
-        hypotheses: 'ECG — rythme :\nFréquence :\nPR :\nQRS :\nQTc :\nAxe :\nRepolarisation :\nConclusion de l’ECG :\nÉchocardiographie — FEVG :\nVentricule gauche :\nValves :\nPressions pulmonaires :\nPéricarde :\nConclusion de l’échocardiographie :',
+        motif: 'Bilan cardiologique préopératoire',
+        histoire: 'Intervention prévue :\nCapacité fonctionnelle (2 étages sans s’arrêter) :\nDouleur thoracique ou dyspnée :\nAntécédents cardiovasculaires :\nTraitement antithrombotique :',
+        examen_clinique: 'Tension artérielle :\nFréquence cardiaque :\nAuscultation cardiaque :\nSouffles vasculaires :',
+        hypotheses: ECG_ECHO,
+        conduite: 'Aptitude cardiologique :\nGestion des antithrombotiques :\nPrécautions :',
       },
     },
   ],

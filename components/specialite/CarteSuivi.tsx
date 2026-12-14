@@ -26,7 +26,7 @@ import { formatDateShort, getNowInMaroc } from '@/lib/utils'
 import {
   etatIndicateur, imc, serie, valeursSaisies, programmeActif, ficheEnVigueur,
   etatEcheances, phraseEcheance, resumeFiche, jourDe,
-  totalScore, scoreComplet, resultatsScore, reponsesDeDepart,
+  totalScore, scoreComplet, resultatsScore, reponsesDeDepart, dateAncre, etatJalons, phraseJalon,
   type ConfigSpecialite, type FaitSuivi, type Mesure, type IndicateurSuivi, type FicheSuivi,
   type ScoreSuivi, type ReponsesScore, type ContextePatient,
 } from '@/lib/specialites'
@@ -146,7 +146,7 @@ export default function CarteSuivi({
         <>
           {/* 2. Les fiches de traitement */}
           {config.fiches.map((f) => (
-            <BlocFiche key={f.cle} fiche={f} faits={faits}
+            <BlocFiche key={f.cle} fiche={f} faits={faits} aujourdhui={aujourdhui}
               onEnregistrer={(donnees) => ajouterFait(`fiche:${f.cle}`, donnees)} />
           ))}
 
@@ -158,6 +158,16 @@ export default function CarteSuivi({
 
           {/* 3. À faire */}
           {config.programmes.map((p) => {
+            // Un suivi ancré (grossesse) n'a pas d'activation : il existe tant
+            // que sa fiche porte la date. Sans elle, rien — la fiche, au-dessus,
+            // est l'entrée.
+            if (p.ancre) {
+              if (!dateAncre(p, faits, aujourdhui)) return null
+              return (
+                <Etapes key={p.cle} nom={p.nom} etats={etatJalons(p, faits, aujourdhui)} aujourdhui={aujourdhui}
+                  onNoter={(echeance, jour, sansObjet) => ajouterFait('examen', sansObjet ? { echeance, sans_objet: true } : { echeance }, jour)} />
+              )
+            }
             const actif = programmeActif(faits, p.cle)
             if (!actif) {
               return (
@@ -337,14 +347,15 @@ function FormulaireMesure({ config, aujourdhui, onEnregistrer }: {
 
 // ── Une fiche de traitement ─────────────────────────────────────────────────
 
-function BlocFiche({ fiche, faits, onEnregistrer }: {
-  fiche: FicheSuivi; faits: FaitSuivi[]; onEnregistrer: (d: Record<string, unknown>) => Promise<boolean>
+function BlocFiche({ fiche, faits, aujourdhui, onEnregistrer }: {
+  fiche: FicheSuivi; faits: FaitSuivi[]; aujourdhui: string; onEnregistrer: (d: Record<string, unknown>) => Promise<boolean>
 }) {
   const { actuelle, anciennes } = ficheEnVigueur(faits, fiche.cle)
   const [edition, setEdition] = useState(false)
   const [brouillon, setBrouillon] = useState<Record<string, string>>({})
   const [enCours, setEnCours] = useState(false)
-  const resume = resumeFiche(fiche, actuelle?.donnees)
+  const resume = resumeFiche(fiche, actuelle?.donnees, aujourdhui)
+  const arret = fiche.libelleArret ?? 'Arrêté'
 
   const ouvrir = () => {
     const d = (actuelle?.donnees ?? {}) as Record<string, unknown>
@@ -360,7 +371,7 @@ function BlocFiche({ fiche, faits, onEnregistrer }: {
           {resume ? (
             <p className="text-sm text-gray-800">
               {resume}
-              <span className="text-[11px] text-gray-400"> — depuis le {formatDateShort(jourDe(actuelle!.created_at))}
+              <span className="text-[11px] text-gray-400"> — noté le {formatDateShort(jourDe(actuelle!.created_at))}
                 {anciennes.length > 0 && ` · ${anciennes.length} version${anciennes.length > 1 ? 's' : ''} précédente${anciennes.length > 1 ? 's' : ''}`}
               </span>
             </p>
@@ -403,6 +414,13 @@ function BlocFiche({ fiche, faits, onEnregistrer }: {
                     </button>
                   ))}
                 </div>
+              ) : c.date ? (
+                <div>
+                  <input type="date" value={brouillon[c.cle] ?? ''} max={c.futur ? undefined : aujourdhui}
+                    onChange={(e) => setBrouillon((b) => ({ ...b, [c.cle]: e.target.value }))}
+                    className="border border-gray-200 rounded-md px-2 py-1.5 text-sm bg-white" />
+                  {c.aide && <p className="text-[10px] text-gray-400 mt-0.5">{c.aide}</p>}
+                </div>
               ) : (
                 <input type="text" value={brouillon[c.cle] ?? ''} placeholder={c.aide}
                   onChange={(e) => setBrouillon((b) => ({ ...b, [c.cle]: e.target.value }))}
@@ -425,14 +443,16 @@ function BlocFiche({ fiche, faits, onEnregistrer }: {
             {resume && (
               <button disabled={enCours}
                 onClick={async () => {
-                  if (!confirm(`Noter qu’il n’y a plus d’${fiche.titre.toLowerCase()} en cours ? L’historique est conservé.`)) return
+                  if (!confirm(fiche.libelleArret
+                    ? `${fiche.libelleArret} ? La fiche est close ; l’historique est conservé.`
+                    : `Noter qu’il n’y a plus d’${fiche.titre.toLowerCase()} en cours ? L’historique est conservé.`)) return
                   setEnCours(true)
                   const ok = await onEnregistrer({})
                   setEnCours(false)
                   if (ok) setEdition(false)
                 }}
                 className="text-xs text-gray-600 border border-gray-200 rounded-lg px-3 py-1.5 hover:bg-white transition">
-                Arrêté
+                {arret}
               </button>
             )}
             <button onClick={() => setEdition(false)} className="text-xs text-gray-500 hover:underline">Annuler</button>
@@ -537,6 +557,72 @@ function BlocScore({ score, faits, contexte, onEnregistrer }: {
             <button onClick={() => setEdition(false)} className="text-xs text-gray-500 hover:underline">Annuler</button>
           </div>
         </div>
+      )}
+    </div>
+  )
+}
+
+// ── Les étapes d'un suivi ancré (grossesse) ─────────────────────────────────
+//
+// Ce qui compte aujourd'hui : les étapes en retard, celles dont la fenêtre
+// est ouverte, et LA prochaine — pas les six d'un coup. Le reste est replié.
+
+function Etapes({ nom, etats, aujourdhui, onNoter }: {
+  nom: string
+  etats: ReturnType<typeof etatJalons>
+  aujourdhui: string
+  onNoter: (echeance: string, jour: string, sansObjet: boolean) => Promise<boolean>
+}) {
+  const [tout, setTout] = useState(false)
+  const [datant, setDatant] = useState<string | null>(null)
+  const [jour, setJour] = useState(aujourdhui)
+  const prochaine = etats.find((e) => e.statut === 'a_venir')
+  const utiles = etats.filter((e) => e.statut === 'en_retard' || e.statut === 'maintenant' || e === prochaine)
+  const visibles = tout ? etats : utiles
+  const caches = etats.length - utiles.length
+  const pastille = { en_retard: 'bg-red-500', maintenant: 'bg-amber-400', a_venir: 'bg-gray-300', fait: 'bg-green-500' } as const
+
+  return (
+    <div className="border-t border-gray-100 pt-3">
+      <p className="text-[11px] font-medium text-gray-400 mb-1.5">À faire — {nom}</p>
+      <ul className="space-y-1">
+        {visibles.map((e) => (
+          <li key={e.jalon.cle} className="flex items-start gap-2 text-sm">
+            <span className={`h-2 w-2 rounded-full shrink-0 mt-1.5 ${pastille[e.statut]}`} />
+            <span className="flex-1 min-w-0">
+              <span className="font-medium text-gray-800">{e.jalon.label}</span>{' '}
+              <span className={`text-[11px] ${e.statut === 'en_retard' ? 'text-red-600' : 'text-gray-500'}`}>
+                {phraseJalon(e, formatDateShort)}
+              </span>
+              {e.jalon.aide && e.statut !== 'fait' && <span className="block text-[10px] text-gray-400">{e.jalon.aide}</span>}
+            </span>
+            {e.statut !== 'fait' && e.statut !== 'a_venir' && (
+              <span className="shrink-0">
+                {datant === e.jalon.cle ? (
+                  <span className="inline-flex items-center gap-1">
+                    <input type="date" value={jour} max={aujourdhui} onChange={(ev) => setJour(ev.target.value || aujourdhui)}
+                      className="border border-gray-200 rounded px-1 py-0.5 text-[11px]" />
+                    <button onClick={async () => { if (await onNoter(e.jalon.cle, jour, false)) setDatant(null) }}
+                      className="text-[11px] font-medium text-white bg-primary-500 rounded px-2 py-0.5">OK</button>
+                    <button onClick={() => setDatant(null)} className="text-[11px] text-gray-400">Annuler</button>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-2">
+                    <button onClick={() => { setJour(aujourdhui); setDatant(e.jalon.cle) }}
+                      className="text-[11px] text-primary-600 hover:underline">Fait</button>
+                    <button onClick={() => onNoter(e.jalon.cle, aujourdhui, true)}
+                      className="text-[11px] text-gray-400 hover:underline">Sans objet</button>
+                  </span>
+                )}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {caches > 0 && (
+        <button onClick={() => setTout(!tout)} className="mt-1.5 text-[11px] text-gray-500 hover:underline">
+          {tout ? 'Masquer' : `Voir les ${etats.length} étapes`}
+        </button>
       )}
     </div>
   )

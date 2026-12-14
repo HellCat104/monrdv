@@ -134,7 +134,7 @@ Deux défauts trouvés et corrigés (6bf1f16, en ligne, vérifiés) : rubrique �
 écart, dernière valeur de chaque chiffre, datée) ; compte rendu sans les questions de trame vides.
 Ben Ali remis en Dentiste.
 
-## Phase 2 — cardiologie (14 déc. 2026, en local, NON POUSSÉE)
+## Phase 2 — cardiologie (14 déc. 2026, VALIDÉE, EN LIGNE)
 
 Livré :
 - carte « Suivi — Cardiologie » : tension, fréquence, LDL, poids + IMC ; FEVG et INR dès qu'ils sont
@@ -148,7 +148,7 @@ Livré :
 - suivis activables : « sous AVK » (INR mensuel), « sous AOD » (créatinine annuelle) ;
 - consultation de cardiologie : 11 rubriques dont « ECG et échocardiographie au cabinet » (colonne
   existante) ; 6 trames (douleur thoracique, HTA, FA, insuffisance cardiaque, palpitations/malaise,
-  ECG + écho).
+  bilan préopératoire), chacune avec les questions de l'ECG et de l'écho.
 
 Écarté, volontairement : SCORE2 (tables calibrées pour l'Europe, pas le Maroc — un chiffre faux
 affiché avec assurance) ; import de tracés ECG/Holter/écho (aucune connexion aux appareils).
@@ -161,8 +161,52 @@ Tests : 8 tests cardio + cohérence de chaque configuration (336 au total, tout 
 rejouée sur PGlite (19/19) ; build OK ; carte essayée dans le navigateur avec données fictives
 (fiche, recalcul pré-rempli 2 → 3, HAS-BLED, téléphone 375 px).
 
+En production (14 déc.) : v122 passée et vérifiée ; poussée 8b2e218. Essai réel sur Ben Ali passé
+temporairement en Cardiologue, patiente « Karima ESSAI Cardio » (73 ans) : facteurs de risque,
+CHA₂DS₂-VA pré-rempli (HTA + 65–74 ans = 2), suivi sous AVK, INR et FEVG, consultation et compte
+rendu — tout fonctionne. Défaut trouvé : une seule trame se pose à la fois, la trame « ECG et
+écho » remplaçait donc celle de la FA (motif et histoire perdus). Corrigé en phase 3 : les
+questions de l'ECG et de l'écho sont dans chaque trame ; la 6e trame devient « Bilan
+préopératoire ». Un test vérifie désormais que chaque trame a son motif. Ben Ali remis en Dentiste.
+
+## Phase 3 — gynécologie-obstétrique (14 déc. 2026, en local, NON POUSSÉE)
+
+Livré :
+- carte « Suivi — Gynécologie » : poids + IMC, tension ; hémoglobine et hauteur utérine dès
+  qu'elles sont mesurées ;
+- fiche « Grossesse en cours » : la DDR (ou DDR corrigée) suffit — terme du jour calculé
+  (« 28 SA + 0 j ») et date prévue d'accouchement (DDR + 280 j) ; gémellaire, particularités ;
+  au-delà de 42 SA, la carte demande de mettre la fiche à jour ; bouton « Grossesse terminée » ;
+- **suivi de grossesse sans bouton « Activer »** : il existe tant que la DDR est là. Six étapes
+  placées d'elles-mêmes (bilan initial 0–14 SA, écho T1 11–13, morphologique 20–25, HGPO 24–28,
+  écho T3 30–35, PV streptocoque B 34–38) ; s'affichent seulement les étapes en retard, celles dont
+  la fenêtre est ouverte, et la prochaine ; « Fait » daté ou « Sans objet » ; un examen d'une
+  grossesse précédente ne compte pas ;
+- fiche « Gestité et parité » résumée « G3 P2 · 1 césarienne » ;
+- fiche « Contraception » : méthode, depuis quand, date de changement (DIU, implant) — dépassée,
+  elle est dite ;
+- suivi activable « Dépistage gynécologique » : frottis ou HPV 3 ans, mammographie 2 ans ;
+- consultation : rubrique « Échographie au cabinet » ; 6 trames (1re consultation de grossesse,
+  suivi de grossesse, contraception, saignements ou douleurs pelviennes, ménopause, infertilité).
+
+Ajouts au socle (serviront aux autres branches) : champ date dans les fiches, résumé calculé,
+suivi « ancré » sur une date avec étapes à fenêtre, libellé de clôture propre à chaque fiche ;
+la date d'une fiche se lit « noté le » (et non plus « depuis le »).
+
+Écarté : partogramme et salle de naissance (la maternité) ; images de l'échographe (aucune
+connexion) ; courbes de biométrie fœtale (références variables d'un échographiste à l'autre).
+À arbitrer par Asmaa : HGPO pour toutes ou sur facteurs de risque — en attendant, « Sans objet ».
+
+Migration **v123** : ouverture de la branche (« gynéco|obstétri » ; la sage-femme reste hors
+branche). Aucune table, aucune ligne modifiée.
+
+Tests : 10 tests gynéco (347 au total, tout passe) ; v123 rejouée sur PGlite (23/23) ; build OK ;
+carte essayée dans le navigateur avec données fictives (Fait, Sans objet, contraception dépassée,
+Grossesse terminée, téléphone 375 px).
+
 ## Suivi
 
 - [x] Phase 0 — 14 déc. 2026
 - [x] Phase 1 — socle + endocrinologie — validée, en ligne (14 déc. 2026)
-- [x] Phase 2 — cardiologie, en local (14 déc. 2026) — en attente de validation
+- [x] Phase 2 — cardiologie — validée, en ligne (14 déc. 2026)
+- [x] Phase 3 — gynécologie, en local (14 déc. 2026) — en attente de validation

@@ -128,9 +128,9 @@ test('branche : l’endocrinologue est reconnu, et seulement lui', () => {
     assert.equal(brancheSpecialite([s]), null, String(s))
   }
   // Les branches pas encore ouvertes restent fermées.
-  for (const s of ['Pneumologue', 'Urologue', 'Oncologue', 'Psychiatre', 'Psychologue', 'Gynécologue', 'Rhumatologue', 'Ophtalmologue', 'ORL']) assert.equal(brancheDeveloppee([s]), false, s)
+  for (const s of ['Pneumologue', 'Urologue', 'Oncologue', 'Psychiatre', 'Psychologue', 'Rhumatologue', 'Ophtalmologue', 'ORL']) assert.equal(brancheDeveloppee([s]), false, s)
   assert.equal(brancheSpecialite(specialitesDu({ specialty: 'Endocrinologue', specialties: [] }))?.cle, 'endocrino')
-  assert.deepEqual(BRANCHES_SPECIALITE.map((b) => b.cle), ['endocrino', 'cardio'])
+  assert.deepEqual(BRANCHES_SPECIALITE.map((b) => b.cle), ['endocrino', 'cardio', 'gyneco'])
 })
 
 test('catalogue de constantes : les chiffres de la spécialité s’ajoutent, sans doublon, et seulement chez elle', () => {
@@ -162,6 +162,9 @@ for (const CONF of BRANCHES_SPECIALITE) test(`configuration ${CONF.nom} : cohér
     if (cle !== 'motif') for (const l of texte.split('\n')) assert.ok(l.trim().endsWith(':'), `trame ${t.cle}, ${cle} : « ${l} »`)
   }
   assert.ok(ENDOCRINO.trames.length >= 4 && ENDOCRINO.trames.length <= 6)
+  // Une seule trame se pose à la fois (la suivante remplace la précédente) :
+  // chacune doit se suffire, avec son motif.
+  for (const t of ENDOCRINO.trames) assert.ok(t.champs.motif, `trame ${t.cle} : un motif`)
   for (const f of ENDOCRINO.fiches) for (const c of f.champs) assert.ok(!(c.ouiNon && c.choix), `fiche ${f.cle}.${c.cle} : case OU choix`)
   // Un score : clés uniques, maximum exact.
   for (const sc of ENDOCRINO.scores ?? []) {
