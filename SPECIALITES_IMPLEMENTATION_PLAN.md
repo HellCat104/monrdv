@@ -512,7 +512,8 @@ temporairement en Pédiatre, enfant fictif « Lina ESSAI Nourrisson » (10 mois)
 s'affichent dans l'onglet Croissance ; « Fait » pour l'audition et la TSH, toujours notés après
 rechargement ; annulation de la TSH (elle repasse en retard) ; paracétamol 8,9 kg → 134 mg = 5,6 mL.
 Défaut trouvé : une pesée enregistrée dans les constantes n'apparaissait dans le champ des doses
-qu'après rechargement → corrigé (2a73e82, vérifié en local, 436 tests, build OK), PAS ENCORE EN LIGNE.
+qu'après rechargement → corrigé (2a73e82, 436 tests, build OK), mis en ligne sur accord d'Asmaa et
+vérifié en production (nouvelle pesée 9,1 kg → champ rempli aussitôt, 137 mg = 5,7 mL).
 Ben Ali remis en Dentiste.
 
 ## Tests globaux de fin de chantier (14 déc. 2026, en production)
@@ -538,4 +539,4 @@ schéma dentaire. Ben Ali remis en Dentiste.
 - [x] Phase 8 — urologie — validée, en ligne (14 déc. 2026)
 - [x] Phase 9 — psychiatrie — validée, en ligne (14 déc. 2026)
 - [x] Phase 10 — oncologie — validée, en ligne (14 déc. 2026)
-- [x] Phase 11 — compléments de pédiatrie — en ligne (14 déc. 2026) ; correctif 2a73e82 à pousser
+- [x] Phase 11 — compléments de pédiatrie — en ligne (14 déc. 2026), correctif compris
