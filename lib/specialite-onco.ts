@@ -91,6 +91,7 @@ export const ONCOLOGIE: ConfigSpecialite = {
   cle: 'onco',
   nom: 'Oncologie',
   reconnait: /oncolog|canc[ée]rolog/i,
+  categoriesOrdonnance: ['Antiémétiques', 'Douleur', 'Soins de support', 'Après une cure', 'Prescriptions courantes'],
   indicateurs: [
     { key: 'weight', label: 'Poids', unit: 'kg', step: 0.1, decimales: 1 },
     { key: 'height', label: 'Taille', unit: 'cm', step: 1, decimales: 0 },

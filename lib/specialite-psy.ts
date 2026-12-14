@@ -98,6 +98,8 @@ export const PSYCHIATRIE: ConfigSpecialite = {
   nom: 'Psychiatrie',
   // Psychiatre, pédopsychiatre, neuropsychiatre — pas le psychologue.
   reconnait: /psychiatr/i,
+  categoriesOrdonnance: ['Antidépresseurs', 'Anxiolytiques et hypnotiques', 'Thymorégulateurs', 'Antipsychotiques', 'Prescriptions courantes'],
+  rappelConfidentialite: true,
   indicateurs: [
     { key: 'weight', label: 'Poids', unit: 'kg', step: 0.1, decimales: 1 },
     { key: 'height', label: 'Taille', unit: 'cm', step: 1, decimales: 0 },

@@ -3,6 +3,7 @@ import { isDentalDoctor } from '@/lib/dental'
 import { CATEGORIES_MODELE, rendreModele } from '@/lib/gastro'
 import { CATEGORIES_MODELE_DENTAIRE } from '@/lib/dentaire'
 import { CATEGORIES_MODELE_DERMATO } from '@/lib/dermato'
+import { brancheSpecialite } from '@/lib/specialites'
 import type { LigneOrdonnance } from '@/types'
 import { statutDe, type StatutOrdonnance, type VersionOrdonnance } from '@/lib/ordonnance-versions'
 
@@ -131,6 +132,8 @@ export interface ModeleOrdonnance {
  *  que d'afficher un panneau vide et une requête de plus à chaque ouverture. */
 export function aDesModeles(specialites: string[]): boolean {
   return isGastroDoctor(specialites) || isDentalDoctor(specialites) || isDermatoDoctor(specialites)
+    // Les branches de spécialité (compléments GestiCab, 15 déc. 2026).
+    || brancheSpecialite(specialites) != null
 }
 
 /** Les catégories proposées pour RANGER les modèles. Elles diffèrent par
@@ -140,7 +143,9 @@ export function categoriesModeles(specialites: string[]): string[] {
   // Le dermatologue d'abord : un praticien qui a aussi une autre spécialité
   // garde l'interface dermatologique (choix d'Asmaa, 7 déc. 2026).
   if (isDermatoDoctor(specialites)) return CATEGORIES_MODELE_DERMATO
-  return isDentalDoctor(specialites) ? CATEGORIES_MODELE_DENTAIRE : CATEGORIES_MODELE
+  if (isDentalDoctor(specialites)) return CATEGORIES_MODELE_DENTAIRE
+  if (isGastroDoctor(specialites)) return CATEGORIES_MODELE
+  return brancheSpecialite(specialites)?.categoriesOrdonnance ?? CATEGORIES_MODELE
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

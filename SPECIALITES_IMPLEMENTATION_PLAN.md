@@ -545,3 +545,35 @@ schéma dentaire. Ben Ali remis en Dentiste.
 - [x] Phase 9 — psychiatrie — validée, en ligne (14 déc. 2026)
 - [x] Phase 10 — oncologie — validée, en ligne (14 déc. 2026)
 - [x] Phase 11 — compléments de pédiatrie — en ligne (14 déc. 2026), correctif compris
+
+## Compléments GestiCab (15 déc. 2026)
+
+Les sept écarts relevés en comparant avec GestiCab, comblés sans migration (tout
+passe par `suivi_specialite` et `vital_signs`) :
+
+1. **Psychiatrie — discrétion** : la spécialité n'apparaît plus dans les
+   e-mails au patient ni sur la page d'annulation (psychiatrie, psychologie,
+   psychothérapie, addictologie, sexologie — `lib/discretion.ts`). Si le
+   médecin a une secrétaire et n'a pas activé le mode confidentiel, un bandeau
+   le lui signale dans la carte de suivi.
+2. **Chirurgie ORL / urologie** : fiche « Intervention chirurgicale » (date du
+   bloc, lieu, consultation d'anesthésie, bilan, consentement), en rouge à
+   7 jours du bloc s'il manque une pièce ; contrôles J8 et M1 après le bloc ;
+   consentement éclairé imprimable (`/specialite/consentement`) — texte À
+   FAIRE RELIRE par un chirurgien.
+3. **Ophtalmologie** : ordonnance de lunettes imprimable (`/specialite/lunettes`)
+   tirée de la fiche « Correction », avec type de verres et écart pupillaire.
+4. **ORL — audiogramme** : saisie 2 × 6 fréquences, graphique (OD rouge, OG
+   bleu, précédent en pointillé), moyenne BIAP et degré de surdité ; la moyenne
+   alimente la tuile « Perte auditive moyenne ».
+5. **Rhumatologie** : rythme et date de la dernière injection de biothérapie
+   → « prochaine injection le … », en rouge au-delà de 7 jours de retard ;
+   registre des infiltrations avec alerte à 3 infiltrations de la même
+   articulation en 12 mois.
+6. **Pneumologie** : plan d'action écrit de l'asthme (zones verte / orange /
+   rouge) imprimable (`/specialite/plan-asthme`), seuils de débit de pointe à
+   80 % et 50 % du meilleur.
+7. **Ordonnances types** : « Mes modèles » ouvert aux dix branches, avec des
+   catégories propres à chacune (HTA, fibrillation atriale, insuffisance
+   cardiaque… en cardiologie). Aucun modèle n'est livré pré-rempli : le
+   médecin écrit les siens, comme en gastro, dentaire et dermatologie.

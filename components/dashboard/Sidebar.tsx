@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { brancheSpecialite } from '@/lib/specialites'
 import { isGastroDoctor, isDermatoDoctor, specialitesDu } from '@/types'
 import { isDentalDoctor } from '@/lib/dental'
 import { usePathname, useRouter } from 'next/navigation'
@@ -39,7 +40,7 @@ const navItems = [
   // Les modèles d'ordonnance ne sont plus un objet de gastro-entérologie :
   // la table est commune, et un dentiste qui rédige « après extraction »
   // trois fois par jour a le même besoin.
-  { href: '/modeles',       label: 'Mes modèles',       icon: ClipboardList, branches: ['gastro', 'dentaire', 'dermato'] },
+  { href: '/modeles',       label: 'Mes modèles',       icon: ClipboardList, branches: ['gastro', 'dentaire', 'dermato', 'specialite'] },
   // Le stock est un besoin de CABINET, pas de spécialité : des gants et des
   // compresses s'épuisent partout. Il n'est ouvert qu'à la dentisterie pour
   // l'instant parce que c'est là qu'il a été demandé et éprouvé — l'ouvrir à
@@ -80,7 +81,9 @@ export function Sidebar() {
           const specs = specialitesDu(data ?? {})
           // Dermatologie en premier : un dermatologue qui exerce aussi une autre
           // spécialité garde l'interface dermatologique (choix d'Asmaa, 7 déc. 2026).
-          setBranche(isDermatoDoctor(specs) ? 'dermato' : isGastroDoctor(specs) ? 'gastro' : isDentalDoctor(specs) ? 'dentaire' : null)
+          setBranche(isDermatoDoctor(specs) ? 'dermato' : isGastroDoctor(specs) ? 'gastro' : isDentalDoctor(specs) ? 'dentaire'
+            // Les onze branches de spécialité (cardiologie, ORL…) : « Mes modèles ».
+            : brancheSpecialite(specs) ? 'specialite' : null)
         })
     })
   }, [pathname]) // re-vérifie après un passage dans Paramètres / Mon équipe / Abonnement

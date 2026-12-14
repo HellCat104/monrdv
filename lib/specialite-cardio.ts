@@ -88,6 +88,7 @@ export const CARDIO: ConfigSpecialite = {
   // « cardiolog » et non « cardi » : un chirurgien cardiaque n'est pas de
   // cette branche.
   reconnait: /cardiolog/i,
+  categoriesOrdonnance: ['Hypertension artérielle', 'Fibrillation atriale', 'Insuffisance cardiaque', 'Après un infarctus ou une angioplastie', 'Prescriptions courantes'],
   indicateurs: [
     { key: 'systolic', label: 'Tension systolique', unit: 'mmHg', step: 1, decimales: 0, avec: 'diastolic' },
     { key: 'diastolic', label: 'Tension diastolique', unit: 'mmHg', step: 1, decimales: 0 },

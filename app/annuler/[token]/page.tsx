@@ -1,6 +1,7 @@
 // Page de confirmation d'annulation (lecture seule — aucune mutation ici)
 // L'annulation réelle se fait via un POST déclenché par un clic explicite.
 import { createAdminClient } from '@/lib/supabase/server'
+import { specialitePourPatient } from '@/lib/discretion'
 import { formatDateShort, formatTime, getNowInMaroc } from '@/lib/utils'
 import { XCircle, CalendarClock } from 'lucide-react'
 import { CancelConfirm } from './CancelConfirm'
@@ -82,7 +83,7 @@ export default async function AnnulerPage({ params }: { params: { token: string 
         <div className="bg-gray-50 rounded-xl p-4 my-4 text-left">
           <p className="text-sm text-gray-700">
             <strong>{displayName(doctor?.name ?? '', doctor?.specialty)}</strong>
-            {doctor?.specialty ? ` — ${doctor.specialty}` : ''}
+            {specialitePourPatient(doctor?.specialty) ? ` — ${specialitePourPatient(doctor?.specialty)}` : ''}
           </p>
           <p className="text-sm text-gray-700 mt-1">
             {formatDateShort(appointment.date)} à {formatTime(appointment.time)}

@@ -51,6 +51,7 @@ export const OPHTALMO: ConfigSpecialite = {
   cle: 'ophtalmo',
   nom: 'Ophtalmologie',
   reconnait: /ophtalm/i,
+  categoriesOrdonnance: ['Glaucome', 'Après une cataracte', 'Conjonctivite et œil rouge', 'Sécheresse oculaire', 'Prescriptions courantes'],
   indicateurs: [
     { key: 'av_od', label: 'AV corrigée OD', unit: '/10', step: 0.5, decimales: 1, avec: 'av_og', titreCouple: 'Acuité visuelle corrigée', cotes: ['OD', 'OG'] },
     { key: 'av_og', label: 'AV corrigée OG', unit: '/10', step: 0.5, decimales: 1 },
@@ -68,15 +69,21 @@ export const OPHTALMO: ConfigSpecialite = {
       cle: 'correction',
       titre: 'Correction optique',
       dansConsultation: true,
+      // L'ordonnance de lunettes s'imprime de cette fiche (compléments
+      // GestiCab, 15 déc. 2026) : la correction n'est saisie qu'une fois.
+      document: { libelle: 'Imprimer l’ordonnance de lunettes', chemin: '/specialite/lunettes' },
       champs: [
-        { cle: 'od', label: 'OD', aide: 'Ex : −1,25 (−0,50 à 90°)' },
+        { cle: 'od', label: 'OD', aide: 'Sphère (cylindre à axe°) — ex : −1,25 (−0,50 à 90°)' },
         { cle: 'og', label: 'OG', aide: 'Ex : −1,00' },
         { cle: 'addition', label: 'Addition', aide: 'Ex : +2,00' },
         { cle: 'type', label: 'Port', choix: ['Lunettes', 'Lentilles', 'Lunettes et lentilles'] },
+        { cle: 'verres', label: 'Verres', choix: ['Vision de loin', 'Vision de près', 'Progressifs', 'Double foyer'] },
+        { cle: 'ecart', label: 'Écart pupillaire (mm)', aide: 'Ex : 62' },
+        { cle: 'remarques', label: 'Remarques pour l’opticien', aide: 'Ex : antireflet, verres amincis' },
       ],
       resumer: (d) => {
         const yeux = [texte(d.od) && `OD ${texte(d.od)}`, texte(d.og) && `OG ${texte(d.og)}`].filter(Boolean).join(', ')
-        return [yeux, texte(d.addition) && `addition ${texte(d.addition)}`, texte(d.type)].filter(Boolean).join(' · ')
+        return [yeux, texte(d.addition) && `addition ${texte(d.addition)}`, texte(d.type), texte(d.verres).toLowerCase()].filter(Boolean).join(' · ')
       },
     },
     {

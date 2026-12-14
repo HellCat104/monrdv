@@ -33,6 +33,8 @@ import {
 } from '@/lib/specialites'
 import { Activity, ArrowDown, ArrowUp, Minus, Plus, Check, X } from 'lucide-react'
 import BlocCures from '@/components/specialite/BlocCures'
+import BlocAudiogramme from '@/components/specialite/BlocAudiogramme'
+import BlocRegistre from '@/components/specialite/BlocRegistre'
 
 type LigneVital = { id: string; measured_at: string; values: Record<string, number> }
 
@@ -77,6 +79,16 @@ export default function CarteSuivi({
   }, [supabase, patientId, doctorId])
   useEffect(() => { charger() }, [charger])
 
+  // Psychiatrie : une secrétaire qui voit le contenu des consultations, c'est
+  // au médecin de le décider en connaissance de cause. Rappel discret, tant
+  // que le mode confidentiel est désactivé.
+  const [secretaireVoitTout, setSecretaireVoitTout] = useState(false)
+  useEffect(() => {
+    if (!config.rappelConfidentialite) return
+    supabase.from('doctors').select('has_secretary, confidential_mode').eq('id', doctorId).maybeSingle()
+      .then(({ data }) => setSecretaireVoitTout(!!data?.has_secretary && !data?.confidential_mode))
+  }, [supabase, doctorId, config.rappelConfidentialite])
+
   async function ajouterFait(type: string, donnees: Record<string, unknown>, faitLe = aujourdhui): Promise<boolean> {
     const { error } = await supabase.from('suivi_specialite')
       .insert({ doctor_id: doctorId, patient_id: patientId, type, fait_le: faitLe, donnees })
@@ -116,6 +128,13 @@ export default function CarteSuivi({
           {saisie ? <><X className="h-3.5 w-3.5" /> Fermer</> : <><Plus className="h-3.5 w-3.5" /> Saisir des résultats</>}
         </button>
       </div>
+
+      {secretaireVoitTout && (
+        <p className="text-xs text-amber-800 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">
+          Mode confidentiel désactivé : votre secrétaire peut voir le motif et le contenu des consultations.{' '}
+          <a href="/settings" className="font-medium underline">L’activer dans les paramètres</a>
+        </p>
+      )}
 
       {saisie && (
         <FormulaireMesure
@@ -157,7 +176,7 @@ export default function CarteSuivi({
               pas de ligne : elle se propose en lien, plus bas. */}
           {config.fiches.filter((f) => !f.facultative || fichesOuvertes.includes(f.cle)
             || resumeFiche(f, ficheEnVigueur(faits, f.cle).actuelle?.donnees, aujourdhui)).map((f) => (
-            <BlocFiche key={f.cle} fiche={f} faits={faits} aujourdhui={aujourdhui}
+            <BlocFiche key={f.cle} fiche={f} faits={faits} aujourdhui={aujourdhui} patientId={patientId}
               ouverte={fichesOuvertes.includes(f.cle)}
               onFermer={() => setFichesOuvertes((o) => o.filter((c) => c !== f.cle))}
               onEnregistrer={(donnees) => ajouterFait(`fiche:${f.cle}`, donnees)} />
@@ -200,6 +219,42 @@ export default function CarteSuivi({
                 await charger()
               }} />
           )}
+
+          {config.audiogramme && (
+            <BlocAudiogramme faits={faits} aujourdhui={aujourdhui}
+              onEnregistrer={async (donnees, jour, moyennes) => {
+                // La perte moyenne de chaque oreille rejoint les constantes :
+                // courbe, carte et échéance « audiogramme » la lisent là.
+                const valeurs: Record<string, number> = {}
+                if (moyennes.od != null) valeurs.perte_od = moyennes.od
+                if (moyennes.og != null) valeurs.perte_og = moyennes.og
+                if (Object.keys(valeurs).length > 0) {
+                  const ligne: Record<string, unknown> = { doctor_id: doctorId, patient_id: patientId, values: valeurs }
+                  if (jour !== aujourdhui) ligne.measured_at = `${jour}T12:00:00Z`
+                  const { data, error } = await supabase.from('vital_signs').insert(ligne).select().single()
+                  if (error || !data) { alert('L’audiogramme n’a pas été enregistré. Vérifiez la connexion et réessayez.'); return false }
+                  onMesure(data as LigneVital)
+                }
+                return ajouterFait('audiogramme', donnees as unknown as Record<string, unknown>, jour)
+              }}
+              onAnnuler={async (id) => {
+                const { error } = await supabase.from('suivi_specialite')
+                  .update({ annule_le: new Date().toISOString() }).eq('id', id).eq('doctor_id', doctorId)
+                if (error) alert('L’annulation a échoué. Vérifiez la connexion et réessayez.')
+                await charger()
+              }} />
+          )}
+
+          {(config.registres ?? []).map((r) => (
+            <BlocRegistre key={r.cle} registre={r} faits={faits} aujourdhui={aujourdhui}
+              onNoter={(donnees, jour) => ajouterFait(`registre:${r.cle}`, donnees, jour)}
+              onAnnuler={async (id) => {
+                const { error } = await supabase.from('suivi_specialite')
+                  .update({ annule_le: new Date().toISOString() }).eq('id', id).eq('doctor_id', doctorId)
+                if (error) alert('L’annulation a échoué. Vérifiez la connexion et réessayez.')
+                await charger()
+              }} />
+          ))}
 
           {/* Les scores publiés de la spécialité — ceux d'un suivi non activé
               (et jamais calculés) restent cachés. */}
@@ -443,8 +498,8 @@ function FormulaireMesure({ config, aujourdhui, onEnregistrer }: {
 
 // ── Une fiche de traitement ─────────────────────────────────────────────────
 
-function BlocFiche({ fiche, faits, aujourdhui, onEnregistrer, ouverte = false, onFermer }: {
-  fiche: FicheSuivi; faits: FaitSuivi[]; aujourdhui: string; onEnregistrer: (d: Record<string, unknown>) => Promise<boolean>
+function BlocFiche({ fiche, faits, aujourdhui, patientId, onEnregistrer, ouverte = false, onFermer }: {
+  fiche: FicheSuivi; faits: FaitSuivi[]; aujourdhui: string; patientId: string; onEnregistrer: (d: Record<string, unknown>) => Promise<boolean>
   /** Ouverte en édition dès l'affichage (fiche facultative qu'on ajoute). */
   ouverte?: boolean
   onFermer?: () => void
@@ -479,6 +534,10 @@ function BlocFiche({ fiche, faits, aujourdhui, onEnregistrer, ouverte = false, o
             </p>
           ) : (
             <p className="text-sm text-gray-400">Rien en cours.</p>
+          )}
+          {resume && fiche.document && (
+            <a href={`${fiche.document.chemin}/${patientId}?back=/patients/${patientId}`}
+              className="text-xs text-primary-600 hover:underline">{fiche.document.libelle}</a>
           )}
         </div>
         {!edition && (

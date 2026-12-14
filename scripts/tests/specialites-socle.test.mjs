@@ -208,3 +208,17 @@ test('consultation : la tension en une ligne « 118/74 mmHg »', async () => {
     'Tension : 125/80 mmHg (le 01/06/2026)')
   assert.equal(ligneFraction(ind('systolic'), ind('diastolic'), [m('2026-09-01', { systolic: 140 })], '2026-12-14'), null)
 })
+
+test('« Mes modèles » d’ordonnance ouvert aux branches, rangé par catégories de la spécialité', async () => {
+  const { aDesModeles, categoriesModeles } = await import('./ordonnance.js')
+  const { BRANCHES_SPECIALITE } = await import('./specialites.js')
+  for (const b of BRANCHES_SPECIALITE) {
+    assert.ok(b.categoriesOrdonnance.length >= 3 && b.categoriesOrdonnance.length <= 6, b.cle)
+    assert.equal(b.categoriesOrdonnance.at(-1), 'Prescriptions courantes', b.cle)
+  }
+  assert.ok(aDesModeles(['Cardiologue']))
+  assert.ok(categoriesModeles(['Cardiologue']).includes('Fibrillation atriale'))
+  assert.ok(categoriesModeles(['Psychiatre']).includes('Antidépresseurs'))
+  assert.ok(!aDesModeles(['Neurologue']), 'branche non ouverte : pas de modèles')
+  assert.ok(categoriesModeles(['Gastro-entérologue']).includes('Éradication d’Helicobacter pylori'), 'gastro inchangé')
+})

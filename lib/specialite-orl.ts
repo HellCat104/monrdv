@@ -18,6 +18,7 @@
 // de nasofibroscopie. Pas de SNOT-22 ni de THI : questionnaires protégés,
 // sans version française validée libre — à ajouter si les licences suivent.
 import type { ConfigSpecialite, ScoreSuivi } from '@/lib/specialites'
+import { ficheIntervention, PROGRAMME_POSTOP } from '@/lib/chirurgie'
 import { EPWORTH } from '@/lib/specialite-pneumo'
 
 const MS_JOUR = 86_400_000
@@ -49,6 +50,7 @@ export const ORL: ConfigSpecialite = {
   nom: 'ORL',
   // « ORL » en mot entier (pas « Orléans »), ou l'oto-rhino-laryngologie.
   reconnait: /\bORL\b|oto-?rhino/i,
+  categoriesOrdonnance: ['Otite', 'Sinusite et rhinite', 'Angine', 'Après une intervention', 'Prescriptions courantes'],
   indicateurs: [
     { key: 'perte_od', label: 'Perte auditive OD', unit: 'dB', step: 1, decimales: 0, avec: 'perte_og', titreCouple: 'Perte auditive moyenne', cotes: ['OD', 'OG'] },
     { key: 'perte_og', label: 'Perte auditive OG', unit: 'dB', step: 1, decimales: 0 },
@@ -57,6 +59,7 @@ export const ORL: ConfigSpecialite = {
     { key: 'iah', label: 'Index d’apnées-hypopnées', unit: '/h', step: 1, decimales: 0 },
   ],
   carte: ['perte_od', 'weight'],
+  audiogramme: true,
   carteSiMesure: ['iah'],
   scores: [EPWORTH_ORL],
   fiches: [
@@ -93,6 +96,7 @@ export const ORL: ConfigSpecialite = {
         return [['En place', ou].filter(Boolean).join(' '), depuis(d.pose, aujourdhui, 'posés le') || 'date de pose à préciser'].join(' · ')
       },
     },
+    ficheIntervention('amygdalectomie, septoplastie'),
   ],
   programmes: [
     {
@@ -132,6 +136,7 @@ export const ORL: ConfigSpecialite = {
         { cle: 'm12', label: 'Contrôle à un an', debut: 350, fin: 380, unite: 'jours', aide: 'Aérateurs tombés ? Tympans fermés ?' },
       ],
     },
+    PROGRAMME_POSTOP,
   ],
   aideConsultation: 'Motif, examen ORL, examens au cabinet, conduite',
   rubriques: [

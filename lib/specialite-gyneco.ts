@@ -53,6 +53,7 @@ export const GYNECO: ConfigSpecialite = {
   cle: 'gyneco',
   nom: 'Gynécologie',
   reconnait: /gyn[ée]co|obst[ée]tri/i,
+  categoriesOrdonnance: ['Grossesse', 'Contraception', 'Infections gynécologiques', 'Ménopause', 'Prescriptions courantes'],
   indicateurs: [
     { key: 'weight', label: 'Poids', unit: 'kg', step: 0.1, decimales: 1 },
     { key: 'height', label: 'Taille', unit: 'cm', step: 1, decimales: 0 },

@@ -35,6 +35,14 @@ const jjmmaaaa = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0,
 
 const QUATRE_SEMAINES = 'Au cours des 4 dernières semaines, '
 
+/** Les seuils du plan d'action de l'asthme : 80 % et 50 % du meilleur débit
+ *  de pointe du patient, arrondis à 10 L/min (la graduation d'un débitmètre). */
+export function seuilsDEP(meilleur: unknown): { orange: number; rouge: number } | null {
+  const m = Number(String(meilleur ?? '').replace(',', '.'))
+  if (!Number.isFinite(m) || m < 60 || m > 900) return null
+  return { orange: Math.round((m * 0.8) / 10) * 10, rouge: Math.round((m * 0.5) / 10) * 10 }
+}
+
 export const ACT: ScoreSuivi = {
   cle: 'act',
   nom: 'ACT — contrôle de l’asthme',
@@ -141,6 +149,7 @@ export const PNEUMO: ConfigSpecialite = {
   cle: 'pneumo',
   nom: 'Pneumologie',
   reconnait: /pneumo|phtisio/i,
+  categoriesOrdonnance: ['Asthme', 'BPCO', 'Tuberculose', 'Sevrage tabagique', 'Prescriptions courantes'],
   indicateurs: [
     { key: 'vems_pct', label: 'VEMS', unit: '% théo.', step: 1, decimales: 0 },
     { key: 'vems', label: 'VEMS (litres)', unit: 'L', step: 0.01, decimales: 2 },
@@ -178,7 +187,11 @@ export const PNEUMO: ConfigSpecialite = {
         { cle: 'traitement', label: 'Traitement de fond et dispositif', aide: 'Ex : budésonide-formotérol 200, Turbuhaler, 2 bouffées × 2' },
         { cle: 'secours', label: 'Traitement de secours', aide: 'Ex : salbutamol à la demande' },
         { cle: 'technique', label: 'Technique d’inhalation vérifiée', choix: ['Correcte', 'À revoir'] },
+        // Pour le plan d'action écrit de l'asthme (compléments GestiCab, 15 déc. 2026).
+        { cle: 'dep_meilleur', label: 'Meilleur débit de pointe (L/min)', aide: 'Pour le plan d’action de l’asthme — ex : 450' },
+        { cle: 'crise', label: 'En cas de crise, ajouter', aide: 'Ex : prednisolone 40 mg par jour pendant 5 jours' },
       ],
+      document: { libelle: 'Imprimer le plan d’action (asthme)', chemin: '/specialite/plan-asthme' },
       resumer: (d) => {
         const v = (k: string) => String(d[k] ?? '').trim()
         return [v('traitement'), v('secours') && `secours : ${v('secours')}`, v('technique') && `technique ${v('technique').toLowerCase()}`]

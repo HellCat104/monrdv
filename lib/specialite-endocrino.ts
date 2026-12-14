@@ -28,6 +28,7 @@ export const ENDOCRINO: ConfigSpecialite = {
   cle: 'endocrino',
   nom: 'Endocrinologie',
   reconnait: /endocrin|diab[ée]tolog/i,
+  categoriesOrdonnance: ['Diabète de type 2', 'Insulinothérapie', 'Thyroïde', 'Obésité', 'Prescriptions courantes'],
   indicateurs: [
     { key: 'hba1c', label: 'HbA1c', unit: '%', step: 0.1, decimales: 1 },
     { key: 'blood_glucose', label: 'Glycémie à jeun', unit: 'g/L', step: 0.01, decimales: 2 },

@@ -148,6 +148,9 @@ export interface FicheSuivi {
   /** Le résumé s'affiche en ROUGE quand ceci est vrai (une sonde double J
    *  dont la date de retrait est dépassée). */
   alerte?: (donnees: Record<string, unknown>, aujourdhui: string) => boolean
+  /** Un document imprimable tiré de la fiche (le consentement d'une
+   *  intervention) : lien vers `${chemin}/${patientId}`. */
+  document?: { libelle: string; chemin: string }
 }
 
 export interface ConfigSpecialite {
@@ -179,6 +182,31 @@ export interface ConfigSpecialite {
   resumeConsultation?: (faits: FaitSuivi[], aujourdhui: string) => string[]
   /** Les types de faits à charger en plus pour `resumeConsultation`. */
   typesConsultation?: string[]
+  /** La carte rappelle au médecin qui a une secrétaire que son mode
+   *  confidentiel est désactivé (psychiatrie). */
+  rappelConfidentialite?: boolean
+  /** La carte porte l'audiogramme tonal, fréquence par fréquence (ORL). */
+  audiogramme?: boolean
+  /** Des gestes notés un par un (les infiltrations du rhumatologue). */
+  registres?: RegistreSuivi[]
+  /** Les catégories PROPOSÉES pour ranger « Mes modèles » d'ordonnance
+   *  (des étiquettes, jamais une posologie : rien n'est livré pré-rempli). */
+  categoriesOrdonnance: string[]
+}
+
+/** Un REGISTRE : des gestes datés, notés un par un, jamais modifiés (une
+ *  erreur s'annule). Faits de type `registre:<cle>`. */
+export interface RegistreSuivi {
+  cle: string
+  titre: string
+  /** Le libellé du bouton d'ajout : « Noter une infiltration ». */
+  ajout: string
+  champs: ChampFiche[]
+  /** Une entrée en une ligne : « Genou droit — bétaméthasone 7 mg ». */
+  ligne: (donnees: Record<string, unknown>) => string
+  /** Ce qui mérite d'être signalé sur l'ensemble (orange) : « Genou droit :
+   *  3 infiltrations en 12 mois ». */
+  signaux?: (entrees: { jour: string; donnees: Record<string, unknown> }[], aujourdhui: string) => string[]
 }
 
 // ════════════════════════════════════════════════════════════════════════════

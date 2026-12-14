@@ -16,6 +16,7 @@
 // inexistante chez le destinataire) survient APRÈS l'acceptation ; seul le
 // webhook app/api/webhooks/resend peut le rapporter (migration v59).
 import { Resend } from 'resend'
+import { specialitePourPatient } from '@/lib/discretion'
 import { formatDateFr, formatTime } from '@/lib/utils'
 
 function getResend(label: string): Resend | null {
@@ -217,7 +218,7 @@ export async function sendAppointmentConfirmationToPatient(params: {
             <p style="color: #374151;">Bonjour ${h(params.patientName)},</p>
             <p style="color: #374151;">Votre rendez-vous est bien confirmé :</p>
             <div style="background: #f0f9ff; border-left: 4px solid #0EA5E9; padding: 16px 20px; margin: 20px 0; border-radius: 0 8px 8px 0;">
-              <p style="margin: 4px 0; color: #374151;"><strong>Médecin :</strong> Dr. ${h(params.doctorName)} — ${h(params.specialty)}</p>
+              <p style="margin: 4px 0; color: #374151;"><strong>Médecin :</strong> Dr. ${h(params.doctorName)}${specialitePourPatient(params.specialty) ? ` — ${h(specialitePourPatient(params.specialty))}` : ''}</p>
               <p style="margin: 4px 0; color: #374151;"><strong>Date :</strong> ${h(params.date)}</p>
               <p style="margin: 4px 0; color: #374151;"><strong>Heure :</strong> ${h(params.time)}</p>
             </div>
@@ -256,7 +257,7 @@ export async function sendReminderEmailToPatient(params: {
             <p style="color: #374151;">Bonjour ${h(params.patientName)},</p>
             <p style="color: #374151;">Nous vous rappelons que vous avez un rendez-vous <strong>demain</strong> :</p>
             <div style="background: #f0f9ff; border-left: 4px solid #0EA5E9; padding: 16px 20px; margin: 20px 0; border-radius: 0 8px 8px 0;">
-              <p style="margin: 4px 0; color: #374151;"><strong>Médecin :</strong> Dr. ${h(params.doctorName)} — ${h(params.specialty)}</p>
+              <p style="margin: 4px 0; color: #374151;"><strong>Médecin :</strong> Dr. ${h(params.doctorName)}${specialitePourPatient(params.specialty) ? ` — ${h(specialitePourPatient(params.specialty))}` : ''}</p>
               <p style="margin: 4px 0; color: #374151;"><strong>Date :</strong> ${h(params.date)}</p>
               <p style="margin: 4px 0; color: #374151;"><strong>Heure :</strong> ${h(params.time)}</p>
             </div>
@@ -293,7 +294,7 @@ export async function sendRecallEmailToPatient(params: {
           </div>
           <div style="background: white; padding: 32px; border: 1px solid #e5e7eb; border-radius: 0 0 12px 12px;">
             <p style="color: #374151;">Bonjour ${h(params.patientName)},</p>
-            <p style="color: #374151;">Dr. ${h(params.doctorName)} (${h(params.specialty)}) vous invite à reprendre rendez-vous pour votre suivi.</p>
+            <p style="color: #374151;">Dr. ${h(params.doctorName)}${specialitePourPatient(params.specialty) ? ` (${h(specialitePourPatient(params.specialty))})` : ''} vous invite à reprendre rendez-vous pour votre suivi.</p>
             <p style="text-align: center; margin: 28px 0;">
               <a href="${params.bookingUrl}" style="background: #0EA5E9; color: white; text-decoration: none; padding: 13px 28px; border-radius: 10px; font-weight: bold; display: inline-block;">Prendre rendez-vous</a>
             </p>
@@ -393,7 +394,7 @@ export async function sendCancellationEmailToPatient(params: {
             <p style="color: #374151;">Bonjour ${h(params.patientName)},</p>
             <p style="color: #374151;">Votre rendez-vous a été annulé :</p>
             <div style="background: #fef2f2; border-left: 4px solid #ef4444; padding: 16px 20px; margin: 20px 0; border-radius: 0 8px 8px 0;">
-              <p style="margin: 4px 0; color: #374151;"><strong>Médecin :</strong> Dr. ${h(params.doctorName)} — ${h(params.specialty)}</p>
+              <p style="margin: 4px 0; color: #374151;"><strong>Médecin :</strong> Dr. ${h(params.doctorName)}${specialitePourPatient(params.specialty) ? ` — ${h(specialitePourPatient(params.specialty))}` : ''}</p>
               <p style="margin: 4px 0; color: #374151;"><strong>Date :</strong> ${h(params.date)}</p>
               <p style="margin: 4px 0; color: #374151;"><strong>Heure :</strong> ${h(params.time)}</p>
             </div>
@@ -442,7 +443,7 @@ export async function sendRescheduleEmailToPatient(params: {
           </div>
           <div style="background: white; padding: 32px; border: 1px solid #e5e7eb; border-radius: 0 0 12px 12px;">
             <p style="color: #374151;">Bonjour ${h(params.patientName)},</p>
-            <p style="color: #374151;">Votre rendez-vous avec ${h(params.doctorName)} — ${h(params.specialty)} a été déplacé.</p>
+            <p style="color: #374151;">Votre rendez-vous avec ${h(params.doctorName)}${specialitePourPatient(params.specialty) ? ` — ${h(specialitePourPatient(params.specialty))}` : ''} a été déplacé.</p>
 
             <div style="background: #f9fafb; border-left: 4px solid #d1d5db; padding: 12px 20px; margin: 18px 0; border-radius: 0 8px 8px 0;">
               <p style="margin: 2px 0; color: #9ca3af; font-size: 13px;">Ancien créneau</p>
@@ -712,7 +713,7 @@ export async function sendWaitlistOfferEmail(params: {
         </div>
         <div style="background: white; padding: 32px; border: 1px solid #e5e7eb; border-radius: 0 0 12px 12px;">
           <p style="color: #374151;">Bonjour ${h(params.patientName)},</p>
-          <p style="color: #374151;">Vous avez demandé à être prévenu(e) si un créneau se libérait plus tôt chez ${h(params.doctorName)}${params.specialty ? ` — ${h(params.specialty)}` : ''}. C'est le cas :</p>
+          <p style="color: #374151;">Vous avez demandé à être prévenu(e) si un créneau se libérait plus tôt chez ${h(params.doctorName)}${specialitePourPatient(params.specialty) ? ` — ${h(specialitePourPatient(params.specialty))}` : ''}. C'est le cas :</p>
 
           <div style="background: #ecfdf5; border-left: 4px solid #10b981; padding: 16px 20px; margin: 18px 0; border-radius: 0 8px 8px 0;">
             <p style="margin: 2px 0; color: #047857; font-size: 13px; font-weight: bold;">CRÉNEAU DISPONIBLE</p>
@@ -785,7 +786,7 @@ export async function sendWaitlistBookedEmailToPatient(params: {
         </div>
         <div style="background: white; padding: 32px; border: 1px solid #e5e7eb; border-radius: 0 0 12px 12px;">
           <p style="color: #374151;">Bonjour ${h(params.patientName)},</p>
-          <p style="color: #374151;">C'est confirmé : votre rendez-vous avec ${h(params.doctorName)}${params.specialty ? ` — ${h(params.specialty)}` : ''} est avancé.</p>
+          <p style="color: #374151;">C'est confirmé : votre rendez-vous avec ${h(params.doctorName)}${specialitePourPatient(params.specialty) ? ` — ${h(specialitePourPatient(params.specialty))}` : ''} est avancé.</p>
 
           <div style="background: #ecfdf5; border-left: 4px solid #10b981; padding: 16px 20px; margin: 18px 0; border-radius: 0 8px 8px 0;">
             <p style="margin: 2px 0; color: #047857; font-size: 13px; font-weight: bold;">NOUVEAU RENDEZ-VOUS</p>

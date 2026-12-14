@@ -23,6 +23,7 @@
 // Pas de calcul de risque de cancer (nomogrammes), pas de courbe de
 // débitmétrie importée, pas de calendrier mictionnel à remplir à l'écran.
 import type { ConfigSpecialite, ScoreSuivi } from '@/lib/specialites'
+import { ficheIntervention, PROGRAMME_POSTOP } from '@/lib/chirurgie'
 
 const MS_JOUR = 86_400_000
 const joursEntre = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / MS_JOUR)
@@ -91,6 +92,7 @@ export const UROLOGIE: ConfigSpecialite = {
   nom: 'Urologie',
   // En début de mot : « Neurologue » contient « urolog ».
   reconnait: /\burolog/i,
+  categoriesOrdonnance: ['Hypertrophie de la prostate', 'Colique néphrétique', 'Infection urinaire', 'Après une intervention', 'Prescriptions courantes'],
   indicateurs: [
     { key: 'psa', label: 'PSA total', unit: 'ng/mL', step: 0.01, decimales: 2 },
     { key: 'qmax', label: 'Débit maximal (Qmax)', unit: 'mL/s', step: 0.1, decimales: 1 },
@@ -152,6 +154,7 @@ export const UROLOGIE: ConfigSpecialite = {
       ],
       resumer: (d) => [texte(d.siege), texte(d.taille) && `${texte(d.taille)} mm`, texte(d.nature)].filter(Boolean).join(' · '),
     },
+    ficheIntervention('résection de prostate, urétéroscopie gauche'),
   ],
   programmes: [
     {
@@ -190,6 +193,7 @@ export const UROLOGIE: ConfigSpecialite = {
         { cle: 'iief5', label: 'IIEF-5', mois: 6, source: 'score', score: 'iief5' },
       ],
     },
+    PROGRAMME_POSTOP,
   ],
   aideConsultation: 'Motif, examen, échographie, conduite',
   rubriques: [

@@ -110,12 +110,84 @@ export const BASDAI: ScoreSuivi = {
   lecture: (v) => v >= 4 ? 'Maladie active (4 ou plus).' : 'Maladie peu active (moins de 4).',
 }
 
+// ── Biothérapie : le calendrier des injections ou perfusions ──────────────
+// (compléments GestiCab, 15 déc. 2026). Le rythme et la dernière date
+// suffisent : la prochaine se calcule, et passe en rouge après une semaine de
+// retard (un oubli de perfusion se rattrape vite, il ne se voit pas seul).
+export const RYTHMES: Record<string, number> = {
+  'Chaque semaine': 7,
+  'Toutes les 2 semaines': 14,
+  'Toutes les 4 semaines': 28,
+  'Toutes les 8 semaines': 56,
+  'Tous les 6 mois': 182,
+}
+const TOLERANCE_RETARD = 7
+
+/** La prochaine injection (AAAA-MM-JJ), ou null sans rythme ni dernière date. */
+export function prochaineInjection(d: Record<string, unknown>): string | null {
+  const pas = RYTHMES[String(d.rythme ?? '')]
+  if (!pas || !estDate(d.derniere)) return null
+  return new Date(Date.parse(`${d.derniere}T00:00:00Z`) + pas * MS_JOUR).toISOString().slice(0, 10)
+}
+
+export function injectionEnRetard(d: Record<string, unknown>, aujourdhui: string): boolean {
+  const p = prochaineInjection(d)
+  return !!p && joursEntre(p, aujourdhui) > TOLERANCE_RETARD
+}
+
+function phraseInjection(d: Record<string, unknown>, aujourdhui: string): string {
+  const p = prochaineInjection(d)
+  if (!p) return ''
+  const r = joursEntre(p, aujourdhui)
+  if (r > 0) return `prochaine injection prévue le ${jjmmaaaa(p)} : EN RETARD de ${r} j`
+  return r === 0 ? 'prochaine injection AUJOURD’HUI' : `prochaine injection le ${jjmmaaaa(p)}`
+}
+
+// ── Infiltrations : le registre ────────────────────────────────────────────
+// Chaque geste noté ; signalé dès la 3e infiltration d'une même articulation
+// en 12 mois. Pas de « maximum » affiché comme une règle : le chiffre est
+// donné, le médecin juge.
+const SEUIL_INFILTRATIONS = 3
+const texteRh = (v: unknown) => String(v ?? '').trim()
+const cleArticulation = (d: Record<string, unknown>) =>
+  `${texteRh(d.articulation).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')}|${texteRh(d.cote).toLowerCase()}`
+const nomArticulation = (d: Record<string, unknown>) =>
+  [texteRh(d.articulation), texteRh(d.cote).toLowerCase()].filter(Boolean).join(' ')
+
+export function ligneInfiltration(d: Record<string, unknown>): string {
+  const a = nomArticulation(d)
+  const guidage = ['Échographique', 'Radiologique'].includes(texteRh(d.guidage)) ? `guidage ${texteRh(d.guidage).toLowerCase()}` : ''
+  return [a ? a.charAt(0).toUpperCase() + a.slice(1) : 'Articulation à préciser', [texteRh(d.produit), guidage].filter(Boolean).join(', ')]
+    .filter(Boolean).join(' — ')
+}
+
+export function signauxInfiltrations(entrees: { jour: string; donnees: Record<string, unknown> }[], aujourdhui: string): string[] {
+  const parArticulation = new Map<string, { nom: string; jours: string[] }>()
+  for (const e of entrees) {
+    if (!texteRh(e.donnees.articulation)) continue
+    const j = joursEntre(e.jour, aujourdhui)
+    if (j < 0 || j > 365) continue
+    const k = cleArticulation(e.donnees)
+    const g = parArticulation.get(k) ?? { nom: nomArticulation(e.donnees), jours: [] }
+    g.jours.push(e.jour)
+    parArticulation.set(k, g)
+  }
+  return Array.from(parArticulation.values())
+    .filter((g) => g.jours.length >= SEUIL_INFILTRATIONS)
+    .map((g) => {
+      const tries = g.jours.sort(); const derniere = tries[tries.length - 1]
+      const nom = g.nom.charAt(0).toUpperCase() + g.nom.slice(1)
+      return `${nom} : ${g.jours.length} infiltrations en 12 mois (dernière le ${jjmmaaaa(derniere)})`
+    })
+}
+
 const ECHO = 'Échographie — articulation et constatations :\nGeste (ponction, infiltration) — produit et dose :\nConclusion :'
 
 export const RHUMATO: ConfigSpecialite = {
   cle: 'rhumato',
   nom: 'Rhumatologie',
   reconnait: /rhumato/i,
+  categoriesOrdonnance: ['Polyarthrite et biothérapie', 'Arthrose et douleur', 'Ostéoporose', 'Goutte', 'Prescriptions courantes'],
   indicateurs: [
     { key: 'crp', label: 'CRP', unit: 'mg/L', step: 0.1, decimales: 1 },
     { key: 'vs', label: 'VS', unit: 'mm/h', step: 1, decimales: 0 },
@@ -138,10 +210,13 @@ export const RHUMATO: ConfigSpecialite = {
         { cle: 'type', label: 'Type', choix: ['Classique (méthotrexate…)', 'Biothérapie', 'Inhibiteur de JAK'] },
         { cle: 'molecule', label: 'Molécule et dose', aide: 'Ex : méthotrexate 15 mg par semaine + acide folique' },
         { cle: 'debut', label: 'Débuté le', date: true },
+        { cle: 'rythme', label: 'Injections ou perfusions', choix: Object.keys(RYTHMES), aide: 'Pour une biothérapie : la prochaine se calcule' },
+        { cle: 'derniere', label: 'Dernière injection ou perfusion le', date: true },
       ],
       dansConsultation: true,
-      resumer: (d, aujourdhui) => [String(d.molecule ?? '').trim() || String(d.type ?? '').trim(), depuis(d.debut, aujourdhui)]
+      resumer: (d, aujourdhui) => [String(d.molecule ?? '').trim() || String(d.type ?? '').trim(), depuis(d.debut, aujourdhui), phraseInjection(d, aujourdhui)]
         .filter(Boolean).join(' · '),
+      alerte: injectionEnRetard,
     },
     {
       cle: 'cortico',
@@ -153,6 +228,21 @@ export const RHUMATO: ConfigSpecialite = {
       ],
       dansConsultation: true,
       resumer: (d, aujourdhui) => [String(d.dose ?? '').trim() || 'Dose à préciser', depuis(d.debut, aujourdhui)].filter(Boolean).join(' · '),
+    },
+  ],
+  registres: [
+    {
+      cle: 'infiltration',
+      titre: 'Infiltrations',
+      ajout: 'Noter une infiltration',
+      champs: [
+        { cle: 'articulation', label: 'Articulation', aide: 'Ex : genou, épaule, canal carpien' },
+        { cle: 'cote', label: 'Côté', choix: ['Droit', 'Gauche'] },
+        { cle: 'produit', label: 'Produit et dose', aide: 'Ex : bétaméthasone 7 mg, acide hyaluronique' },
+        { cle: 'guidage', label: 'Guidage', choix: ['Sans', 'Échographique', 'Radiologique'] },
+      ],
+      ligne: ligneInfiltration,
+      signaux: signauxInfiltrations,
     },
   ],
   programmes: [
