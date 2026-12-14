@@ -488,7 +488,7 @@ consultation « Avant une cure » et compte rendu avec la cure et ses doses. Ben
 
 ⚠ À faire relire par un oncologue avant usage réel : les 16 protocoles et leurs doses de référence.
 
-## Phase 11 — compléments de pédiatrie (14 déc. 2026, en local, NON POUSSÉE)
+## Phase 11 — compléments de pédiatrie (14 déc. 2026, VALIDÉE, EN LIGNE)
 
 La pédiatrie avait déjà ses courbes OMS (âge corrigé du prématuré), le calendrier vaccinal et les
 repères de développement. Ajouté, au pédiatre et au généraliste, sous le calendrier vaccinal :
@@ -506,6 +506,14 @@ repères de développement. Ajouté, au pédiatre et au généraliste, sous le c
 Tests : 10 tests (436 au total, tout passe) ; build OK ; cartes essayées dans le navigateur
 (paracétamol 8,9 kg → 134 mg = 5,6 mL ; amoxicilline 10 kg en 2 prises → 400 mg = 8 mL ; « Fait »
 puis annulation ; téléphone 375 px).
+
+En production (14 déc.) : poussée 8069974 sur accord d'Asmaa. Essai réel sur Ben Ali passé
+temporairement en Pédiatre, enfant fictif « Lina ESSAI Nourrisson » (10 mois) : les deux cartes
+s'affichent dans l'onglet Croissance ; « Fait » pour l'audition et la TSH, toujours notés après
+rechargement ; annulation de la TSH (elle repasse en retard) ; paracétamol 8,9 kg → 134 mg = 5,6 mL.
+Défaut trouvé : une pesée enregistrée dans les constantes n'apparaissait dans le champ des doses
+qu'après rechargement → corrigé (2a73e82, vérifié en local, 436 tests, build OK), PAS ENCORE EN LIGNE.
+Ben Ali remis en Dentiste.
 
 ## Tests globaux de fin de chantier (14 déc. 2026, en production)
 
@@ -530,4 +538,4 @@ schéma dentaire. Ben Ali remis en Dentiste.
 - [x] Phase 8 — urologie — validée, en ligne (14 déc. 2026)
 - [x] Phase 9 — psychiatrie — validée, en ligne (14 déc. 2026)
 - [x] Phase 10 — oncologie — validée, en ligne (14 déc. 2026)
-- [x] Phase 11 — compléments de pédiatrie, en local (14 déc. 2026) — en attente de validation
+- [x] Phase 11 — compléments de pédiatrie — en ligne (14 déc. 2026) ; correctif 2a73e82 à pousser
