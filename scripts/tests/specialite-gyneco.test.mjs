@@ -10,7 +10,7 @@ const fait = (id, type, fait_le, donnees, created_at = `${fait_le}T09:00:00Z`, a
   ({ id, type, fait_le, donnees, created_at, annule_le })
 const fiche = (cle) => GYNECO.fiches.find((f) => f.cle === cle)
 const grossesse = GYNECO.programmes.find((p) => p.cle === 'grossesse')
-const ddr = (jour, cree = jour) => fait(`g${jour}`, 'fiche:grossesse', cree, { ddr: jour }, `${cree}T08:00:00Z`)
+const ddr = (jour, cree = jour, plus = { risque_dg: 'Présents' }) => fait(`g${jour}`, 'fiche:grossesse', cree, { ddr: jour, ...plus }, `${cree}T08:00:00Z`)
 const fr = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`
 
 test('branche : gynécologue et obstétricien reconnus', () => {
@@ -88,6 +88,17 @@ test('étapes : « sans objet » vaut fait, et se dit ; un examen annulé ne com
   assert.equal(par.hgpo.statut, 'fait')
   assert.equal(phraseJalon(par.hgpo, fr), 'Sans objet')
   assert.equal(par.echo_t2.statut, 'maintenant')
+})
+
+test('HGPO seulement en cas de facteurs de risque de diabète gestationnel', () => {
+  const cles = (plus) => etatJalons(grossesse, [ddr('2026-06-01', '2026-06-01', plus)], '2026-11-19').map((e) => e.jalon.cle)
+  assert.ok(cles({ risque_dg: 'Présents' }).includes('hgpo'))
+  assert.ok(!cles({ risque_dg: 'Aucun' }).includes('hgpo'), 'aucun facteur : pas d’HGPO')
+  assert.ok(!cles({}).includes('hgpo'), 'non renseigné : pas d’HGPO')
+  assert.equal(cles({}).length, 5, 'les autres étapes restent')
+  const f = fiche('grossesse')
+  assert.match(resumeFiche(f, { ddr: '2026-06-01', risque_dg: 'Présents' }, '2026-11-19'), /facteurs de risque de diabète gestationnel/)
+  assert.doesNotMatch(resumeFiche(f, { ddr: '2026-06-01', risque_dg: 'Aucun' }, '2026-11-19'), /diabète/)
 })
 
 test('gestité et parité en une ligne', () => {

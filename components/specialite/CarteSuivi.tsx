@@ -515,6 +515,7 @@ function BlocFiche({ fiche, faits, aujourdhui, onEnregistrer, ouverte = false, o
                       {v}
                     </button>
                   ))}
+                  {c.aide && <p className="basis-full text-[10px] text-gray-400">{c.aide}</p>}
                 </div>
               ) : c.date ? (
                 <div>

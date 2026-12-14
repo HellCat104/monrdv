@@ -105,6 +105,9 @@ export interface JalonSuivi {
    *  (le contrôle du lendemain d'une opération : J1 à J2). */
   unite?: 'semaines' | 'jours'
   aide?: string
+  /** Étape conditionnelle : elle n'existe que si la fiche d'ancrage porte une
+   *  de ces valeurs (l'HGPO seulement s'il y a des facteurs de risque). */
+  si?: { champ: string; valeurs: string[] }
 }
 
 /** Un petit formulaire dont seule la DERNIÈRE version compte (schéma
@@ -411,7 +414,9 @@ export function etatJalons(programme: ProgrammeSuivi, faits: FaitSuivi[], aujour
   const ancre = dateAncre(programme, faits, aujourdhui)
   if (!ancre || !programme.jalons) return []
   const examens = actifs(faits).filter((f) => f.type === 'examen' && f.fait_le >= ancre && f.fait_le <= aujourdhui)
+  const donneesAncre = programme.ancre ? ficheEnVigueur(faits, programme.ancre.fiche).actuelle?.donnees ?? {} : {}
   return programme.jalons
+    .filter((j) => !j.si || j.si.valeurs.includes(String(donneesAncre[j.si.champ] ?? '')))
     .map((j): EtatJalon => {
       const enJours = j.unite === 'jours'
       const du = ajouterJours(ancre, enJours ? j.debut : j.debut * 7)

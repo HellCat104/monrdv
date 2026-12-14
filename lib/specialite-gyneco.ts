@@ -73,11 +73,19 @@ export const GYNECO: ConfigSpecialite = {
         { cle: 'ddr', label: 'DDR', date: true, aide: 'Ou la DDR corrigée par l’échographie du 1er trimestre' },
         { cle: 'type', label: 'Grossesse', choix: ['Unique', 'Gémellaire'] },
         { cle: 'particularites', label: 'Particularités', aide: 'Ex : utérus cicatriciel, Rh négatif, HTA' },
+        {
+          cle: 'risque_dg', label: 'Facteurs de risque de diabète gestationnel', choix: ['Aucun', 'Présents'],
+          aide: 'IMC ≥ 25, âge ≥ 35 ans, diabète chez un parent du 1er degré, diabète gestationnel ou bébé de plus de 4 kg antérieurs. « Présents » ajoute l’HGPO aux étapes.',
+        },
       ],
       resumer: (d, aujourdhui) => {
         const ddr = String(d.ddr ?? '')
         const t = termeEnSA(ddr, aujourdhui)
-        const extras = [d.type === 'Gémellaire' ? 'gémellaire' : '', String(d.particularites ?? '').trim()].filter(Boolean)
+        const extras = [
+          d.type === 'Gémellaire' ? 'gémellaire' : '',
+          String(d.particularites ?? '').trim(),
+          d.risque_dg === 'Présents' ? 'facteurs de risque de diabète gestationnel' : '',
+        ].filter(Boolean)
         if (!t) return ['DDR à préciser', ...extras].join(' · ')
         if (t.semaines >= SA_MAX) return `DDR du ${jjmmaaaa(ddr)} — plus de ${SA_MAX} SA : grossesse terminée ? Mettez la fiche à jour.`
         return [`${t.semaines} SA + ${t.jours} j`, `terme prévu le ${jjmmaaaa(datePrevueAccouchement(ddr))}`, ...extras].join(' · ')
@@ -132,12 +140,14 @@ export const GYNECO: ConfigSpecialite = {
       echeances: [],
       ancre: { fiche: 'grossesse', champ: 'ddr' },
       // Le calendrier usuel du suivi prénatal. Chaque étape peut être notée
-      // « sans objet » (une HGPO non indiquée, par exemple).
+      // « sans objet ». L'HGPO n'est proposée qu'en cas de facteurs de risque
+      // de diabète gestationnel (décision d'Asmaa, 14 déc. 2026) : la glycémie
+      // à jeun du bilan initial reste le dépistage de toutes.
       jalons: [
         { cle: 'bilan_initial', label: 'Bilan prénatal initial', debut: 0, fin: 14, aide: 'Groupe, rhésus, RAI, NFS, glycémie, sérologies' },
         { cle: 'echo_t1', label: 'Échographie du 1er trimestre', debut: 11, fin: 13 },
         { cle: 'echo_t2', label: 'Échographie morphologique', debut: 20, fin: 25 },
-        { cle: 'hgpo', label: 'HGPO 75 g (diabète gestationnel)', debut: 24, fin: 28 },
+        { cle: 'hgpo', label: 'HGPO 75 g (diabète gestationnel)', debut: 24, fin: 28, si: { champ: 'risque_dg', valeurs: ['Présents'] } },
         { cle: 'echo_t3', label: 'Échographie du 3e trimestre', debut: 30, fin: 35 },
         { cle: 'pv_strepto', label: 'Prélèvement vaginal (streptocoque B)', debut: 34, fin: 38 },
       ],

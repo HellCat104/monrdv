@@ -195,7 +195,12 @@ la date d'une fiche se lit « noté le » (et non plus « depuis le »).
 
 Écarté : partogramme et salle de naissance (la maternité) ; images de l'échographe (aucune
 connexion) ; courbes de biométrie fœtale (références variables d'un échographiste à l'autre).
-À arbitrer par Asmaa : HGPO pour toutes ou sur facteurs de risque — en attendant, « Sans objet ».
+Arbitré par Asmaa (14 déc. 2026) : HGPO SEULEMENT EN CAS DE FACTEURS DE RISQUE. La fiche « Grossesse
+en cours » porte « Facteurs de risque de diabète gestationnel : Aucun / Présents » (aide : IMC ≥ 25,
+âge ≥ 35 ans, diabète chez un parent du 1er degré, diabète gestationnel ou bébé > 4 kg antérieurs) ;
+l'étape HGPO 24–28 SA n'apparaît qu'avec « Présents », et le résumé de la grossesse le dit. Non
+renseigné ou « Aucun » : pas d'HGPO (la glycémie à jeun du bilan initial reste le dépistage de toutes).
+Test ajouté (437) ; vérifié dans le navigateur (5 étapes sans, HGPO « à faire d'ici le 20/12 » avec).
 
 Migration **v123** : ouverture de la branche (« gynéco|obstétri » ; la sage-femme reste hors
 branche). Aucune table, aucune ligne modifiée.
