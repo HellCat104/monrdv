@@ -124,13 +124,13 @@ test('branche : l’endocrinologue est reconnu, et seulement lui', () => {
     assert.equal(brancheSpecialite([s])?.cle, 'endocrino', s)
     assert.equal(brancheDeveloppee([s]), true, s)
   }
-  for (const s of ['Cardiologue', 'Médecin généraliste', 'Dermatologue', 'Pédiatre', 'Nutritionniste / Diététicien', null]) {
+  for (const s of ['Médecin généraliste', 'Dermatologue', 'Pédiatre', 'Nutritionniste / Diététicien', null]) {
     assert.equal(brancheSpecialite([s]), null, String(s))
   }
   // Les branches pas encore ouvertes restent fermées.
-  for (const s of ['Cardiologue', 'Pneumologue', 'Urologue', 'Oncologue', 'Psychiatre', 'Psychologue']) assert.equal(brancheDeveloppee([s]), false, s)
+  for (const s of ['Pneumologue', 'Urologue', 'Oncologue', 'Psychiatre', 'Psychologue', 'Gynécologue', 'Rhumatologue', 'Ophtalmologue', 'ORL']) assert.equal(brancheDeveloppee([s]), false, s)
   assert.equal(brancheSpecialite(specialitesDu({ specialty: 'Endocrinologue', specialties: [] }))?.cle, 'endocrino')
-  assert.deepEqual(BRANCHES_SPECIALITE.map((b) => b.cle), ['endocrino'])
+  assert.deepEqual(BRANCHES_SPECIALITE.map((b) => b.cle), ['endocrino', 'cardio'])
 })
 
 test('catalogue de constantes : les chiffres de la spécialité s’ajoutent, sans doublon, et seulement chez elle', () => {
@@ -143,7 +143,8 @@ test('catalogue de constantes : les chiffres de la spécialité s’ajoutent, sa
   assert.deepEqual(avecIndicateursDeSpecialite(VITAL_DEFS, ['Médecin généraliste']), VITAL_DEFS, 'rien chez un généraliste')
 })
 
-test('configuration endocrinologie : cohérente avec elle-même', () => {
+for (const CONF of BRANCHES_SPECIALITE) test(`configuration ${CONF.nom} : cohérente avec elle-même`, () => {
+  const ENDOCRINO = CONF
   const cles = new Set(ENDOCRINO.indicateurs.map((i) => i.key))
   for (const k of [...ENDOCRINO.carte, ...(ENDOCRINO.carteSiMesure ?? [])]) assert.ok(cles.has(k), `carte : ${k}`)
   for (const p of ENDOCRINO.programmes) for (const e of p.echeances) {
@@ -161,6 +162,13 @@ test('configuration endocrinologie : cohérente avec elle-même', () => {
     if (cle !== 'motif') for (const l of texte.split('\n')) assert.ok(l.trim().endsWith(':'), `trame ${t.cle}, ${cle} : « ${l} »`)
   }
   assert.ok(ENDOCRINO.trames.length >= 4 && ENDOCRINO.trames.length <= 6)
+  for (const f of ENDOCRINO.fiches) for (const c of f.champs) assert.ok(!(c.ouiNon && c.choix), `fiche ${f.cle}.${c.cle} : case OU choix`)
+  // Un score : clés uniques, maximum exact.
+  for (const sc of ENDOCRINO.scores ?? []) {
+    assert.equal(new Set(sc.items.map((i) => i.cle)).size, sc.items.length, sc.cle)
+    const max = sc.items.reduce((t, i) => t + (i.options ? Math.max(...i.options.map((o) => o.points)) : (i.points ?? 1)), 0)
+    assert.equal(max, sc.max, `${sc.cle} : maximum`)
+  }
 })
 
 test('compte rendu : les questions des trames endocrino restées vides ne s’impriment pas', async () => {

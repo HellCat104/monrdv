@@ -138,7 +138,7 @@ export default async function PageConsultationSpecialite({
       const der = s[s.length - 1]
       if (!der) return null
       const fr = (v: number) => v.toLocaleString('fr-FR', { maximumFractionDigits: dec })
-      let ligne = `${d.label} : ${fr(der.valeur)} ${d.unit}`
+      let ligne = `${d.label} : ${fr(der.valeur)}${d.unit ? ` ${d.unit}` : ''}`
       if (der.jour !== aujourdhui) ligne += ` (le ${formatDateShort(der.jour)})`
       const pre = s[s.length - 2]
       if (pre) {

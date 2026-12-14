@@ -32,6 +32,7 @@
 import type { VitalDef } from '@/types'
 import type { RubriqueConsultation, TrameConsultation } from '@/lib/gastro'
 import { ENDOCRINO } from '@/lib/specialite-endocrino'
+import { CARDIO } from '@/lib/specialite-cardio'
 
 export type CleBranche =
   | 'endocrino' | 'cardio' | 'gyneco' | 'pneumo' | 'rhumato'
@@ -78,6 +79,10 @@ export interface ChampFiche {
   label: string
   /** Boutons à choix unique ; absent → texte libre. */
   choix?: string[]
+  /** Une case « présent / absent » (facteur de risque) : le résumé ne cite
+   *  que ce qui est présent, par son libellé — « HTA · Tabac actif », pas
+   *  « Oui · Non · Oui ». */
+  ouiNon?: boolean
   aide?: string
 }
 export interface FicheSuivi {
@@ -101,6 +106,8 @@ export interface ConfigSpecialite {
   carteSiMesure?: string[]
   programmes: ProgrammeSuivi[]
   fiches: FicheSuivi[]
+  /** Les scores publiés de la spécialité (facultatif). */
+  scores?: ScoreSuivi[]
   rubriques: RubriqueConsultation[]
   trames: TrameConsultation[]
   /** L'aide du bouton « Consultation » du menu Nouveau. */
@@ -305,9 +312,94 @@ export function phraseEcheance(e: EtatEcheance, formater: (jour: string) => stri
 export function resumeFiche(fiche: FicheSuivi, donnees: Record<string, unknown> | null | undefined): string {
   if (!donnees) return ''
   return fiche.champs
-    .map((c) => String(donnees[c.cle] ?? '').trim())
+    .map((c) => {
+      const v = String(donnees[c.cle] ?? '').trim()
+      if (c.ouiNon) return v === 'Oui' ? c.label : ''
+      return v
+    })
     .filter(Boolean)
     .join(' · ')
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Les scores
+// ════════════════════════════════════════════════════════════════════════════
+//
+// Un score publié, calculé selon sa méthode publiée, et lu avec les seuils de
+// sa publication — cités. Les réponses détaillées sont gardées avec le total
+// (table suivi_specialite, type 'score') : un score dont on ne sait plus d'où
+// il vient ne vaut rien à la visite suivante.
+
+/** Une question. Sans `options`, c'est une case : cochée = `points`. */
+export interface ItemScore {
+  cle: string
+  label: string
+  points?: number
+  options?: { label: string; points: number }[]
+  aide?: string
+}
+
+export interface ContextePatient {
+  age?: number | null
+  /** 'M' | 'F' */
+  sexe?: string | null
+  /** Les fiches en vigueur (clé de fiche → données) : un facteur de risque
+   *  déjà noté n'a pas à être recoché dans le score. */
+  fiches?: Record<string, Record<string, unknown> | undefined>
+}
+
+export interface ScoreSuivi {
+  cle: string
+  nom: string
+  items: ItemScore[]
+  max: number
+  /** La référence publiée, affichée sous le résultat. */
+  reference: string
+  /** La lecture du total selon les seuils publiés. */
+  lecture: (total: number, contexte: ContextePatient) => string
+  /** Pré-remplit ce que le dossier sait déjà (l'âge, le sexe). Le médecin
+   *  peut toujours corriger. */
+  preremplir?: (contexte: ContextePatient) => Record<string, string>
+}
+
+/** Les réponses : clé → 'oui' pour une case, ou l'indice de l'option choisie. */
+export type ReponsesScore = Record<string, string>
+
+export function totalScore(score: ScoreSuivi, reponses: ReponsesScore): number {
+  let total = 0
+  for (const it of score.items) {
+    const r = reponses[it.cle]
+    if (it.options) {
+      const o = it.options[Number(r)]
+      if (r != null && r !== '' && o) total += o.points
+    } else if (r === 'oui') {
+      total += it.points ?? 1
+    }
+  }
+  return total
+}
+
+/** Toutes les questions à options ont-elles une réponse ? (Une case non
+ *  cochée est une réponse : « absent ».) */
+export function scoreComplet(score: ScoreSuivi, reponses: ReponsesScore): boolean {
+  return score.items.every((it) => !it.options || (reponses[it.cle] != null && reponses[it.cle] !== '' && !!it.options[Number(reponses[it.cle])]))
+}
+
+/** Les réponses de départ d'un (re)calcul : celles du dernier calcul, puis ce
+ *  que le dossier sait aujourd'hui (l'âge a pu changer de tranche) — le
+ *  dossier l'emporte, le médecin corrige. */
+export function reponsesDeDepart(score: ScoreSuivi, faits: FaitSuivi[], contexte: ContextePatient): ReponsesScore {
+  const dernier = resultatsScore(faits, score.cle)[0]
+  const avant = (dernier?.fait.donnees?.reponses ?? {}) as ReponsesScore
+  return { ...avant, ...(score.preremplir?.(contexte) ?? {}) }
+}
+
+/** Les résultats enregistrés d'un score, du plus récent au plus ancien. */
+export function resultatsScore(faits: FaitSuivi[], cle: string): { fait: FaitSuivi; total: number }[] {
+  return actifs(faits)
+    .filter((f) => f.type === 'score' && f.donnees?.score === cle && typeof f.donnees?.total === 'number')
+    .sort((a, b) => b.fait_le.localeCompare(a.fait_le) || b.created_at.localeCompare(a.created_at))
+    .map((f) => ({ fait: f, total: f.donnees!.total as number }))
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -320,7 +412,7 @@ export function resumeFiche(fiche: FicheSuivi, donnees: Record<string, unknown> 
  *
  *  Doit rester synchronisée avec brancheDeveloppee() (lib/plan.ts) et la
  *  fonction SQL branche_developpee (v121 et suivantes). */
-export const BRANCHES_SPECIALITE: ConfigSpecialite[] = [ENDOCRINO]
+export const BRANCHES_SPECIALITE: ConfigSpecialite[] = [ENDOCRINO, CARDIO]
 
 /** La branche de spécialité d'un médecin, s'il en a une. Un médecin à deux
  *  spécialités prend la première reconnue dans l'ordre de ses libellés. */

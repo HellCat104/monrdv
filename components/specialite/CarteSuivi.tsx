@@ -26,7 +26,9 @@ import { formatDateShort, getNowInMaroc } from '@/lib/utils'
 import {
   etatIndicateur, imc, serie, valeursSaisies, programmeActif, ficheEnVigueur,
   etatEcheances, phraseEcheance, resumeFiche, jourDe,
+  totalScore, scoreComplet, resultatsScore, reponsesDeDepart,
   type ConfigSpecialite, type FaitSuivi, type Mesure, type IndicateurSuivi, type FicheSuivi,
+  type ScoreSuivi, type ReponsesScore, type ContextePatient,
 } from '@/lib/specialites'
 import { Activity, ArrowDown, ArrowUp, Minus, Plus, Check, X } from 'lucide-react'
 
@@ -40,12 +42,14 @@ function aujourdhuiMaroc(): string {
 }
 
 export default function CarteSuivi({
-  config, patientId, doctorId, mesures, onMesure,
+  config, patientId, doctorId, mesures, onMesure, patient,
 }: {
   config: ConfigSpecialite
   patientId: string
   doctorId: string
   mesures: Mesure[]
+  /** Âge et sexe, pour pré-remplir les scores. */
+  patient?: { age?: number | null; sexe?: string | null }
   /** La ligne de constantes créée ici, pour que le reste du dossier (liste,
    *  courbes) la voie sans recharger. */
   onMesure: (ligne: LigneVital) => void
@@ -78,6 +82,12 @@ export default function CarteSuivi({
     }
     await charger()
     return true
+  }
+
+  const contexte: ContextePatient = {
+    age: patient?.age ?? null,
+    sexe: patient?.sexe ?? null,
+    fiches: Object.fromEntries(config.fiches.map((f) => [f.cle, ficheEnVigueur(faits, f.cle).actuelle?.donnees ?? undefined])),
   }
 
   const indicateur = (k: string) => config.indicateurs.find((i) => i.key === k)
@@ -116,7 +126,9 @@ export default function CarteSuivi({
       )}
 
       {/* 1. Les chiffres */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+      {/* Quatre par ligne ; cinq ou six (FEVG, INR mesurés) → trois par ligne,
+          pour deux rangées égales plutôt qu'une ligne orpheline. */}
+      <div className={`grid grid-cols-2 gap-2 ${affiches.length > 4 ? 'sm:grid-cols-3' : 'lg:grid-cols-4'}`}>
         {affiches.map((ind) => (
           <TuileChiffre key={ind.key} ind={ind} config={config} mesures={mesures}
             active={courbe === ind.key} onClick={() => setCourbe(courbe === ind.key ? null : ind.key)} />
@@ -136,6 +148,12 @@ export default function CarteSuivi({
           {config.fiches.map((f) => (
             <BlocFiche key={f.cle} fiche={f} faits={faits}
               onEnregistrer={(donnees) => ajouterFait(`fiche:${f.cle}`, donnees)} />
+          ))}
+
+          {/* Les scores publiés de la spécialité */}
+          {(config.scores ?? []).map((s) => (
+            <BlocScore key={s.cle} score={s} faits={faits} contexte={contexte}
+              onEnregistrer={(reponses, total) => ajouterFait('score', { score: s.cle, total, reponses })} />
           ))}
 
           {/* 3. À faire */}
@@ -246,7 +264,7 @@ function CourbeIndicateur({ ind, config, mesures }: { ind: IndicateurSuivi; conf
 
   return (
     <div className="rounded-lg border border-gray-100 p-2">
-      <p className="text-[11px] text-gray-500 px-1">{couple ? 'Tension artérielle' : ind.label} ({ind.unit}) — {s1.length} valeurs</p>
+      <p className="text-[11px] text-gray-500 px-1">{couple ? 'Tension artérielle' : ind.label}{ind.unit ? ` (${ind.unit})` : ''} — {s1.length} valeurs</p>
       <svg viewBox={`0 0 ${L} ${H}`} className="w-full h-auto" role="img" aria-label={`Évolution : ${ind.label}`}>
         {[v0 + marge, v1 - marge].map((v, i) => (
           <g key={i}>
@@ -358,7 +376,21 @@ function BlocFiche({ fiche, faits, onEnregistrer }: {
       </div>
       {edition && (
         <div className="mt-2 rounded-lg bg-gray-50 p-3 space-y-2">
-          {fiche.champs.map((c) => (
+          {fiche.champs.some((c) => c.ouiNon) && (
+            <div>
+              <p className="text-[11px] text-gray-500 mb-1">Cochez ce qui est présent</p>
+              <div className="flex flex-wrap gap-1.5">
+                {fiche.champs.filter((c) => c.ouiNon).map((c) => (
+                  <button key={c.cle} type="button" aria-pressed={brouillon[c.cle] === 'Oui'}
+                    onClick={() => setBrouillon((b) => ({ ...b, [c.cle]: b[c.cle] === 'Oui' ? '' : 'Oui' }))}
+                    className={`text-xs rounded-full border px-2.5 py-1 transition ${brouillon[c.cle] === 'Oui' ? 'bg-primary-500 border-primary-500 text-white' : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'}`}>
+                    {brouillon[c.cle] === 'Oui' && <Check className="inline h-3 w-3 mr-0.5 -mt-0.5" />}{c.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {fiche.champs.filter((c) => !c.ouiNon).map((c) => (
             <div key={c.cle}>
               <p className="text-[11px] text-gray-500 mb-1">{c.label}</p>
               {c.choix ? (
@@ -403,6 +435,105 @@ function BlocFiche({ fiche, faits, onEnregistrer }: {
                 Arrêté
               </button>
             )}
+            <button onClick={() => setEdition(false)} className="text-xs text-gray-500 hover:underline">Annuler</button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ── Un score ────────────────────────────────────────────────────────────────
+//
+// Fermé : le dernier total, sa date, sa lecture. Ouvert : les questions, le
+// total qui se met à jour à chaque clic, la référence publiée. Recalculer
+// repart des réponses précédentes, corrigées par ce que le dossier sait
+// aujourd'hui.
+
+function BlocScore({ score, faits, contexte, onEnregistrer }: {
+  score: ScoreSuivi; faits: FaitSuivi[]; contexte: ContextePatient
+  onEnregistrer: (reponses: ReponsesScore, total: number) => Promise<boolean>
+}) {
+  const resultats = resultatsScore(faits, score.cle)
+  const dernier = resultats[0]
+  const [edition, setEdition] = useState(false)
+  const [reponses, setReponses] = useState<ReponsesScore>({})
+  const [enCours, setEnCours] = useState(false)
+  const total = totalScore(score, reponses)
+  const complet = scoreComplet(score, reponses)
+
+  return (
+    <div className="border-t border-gray-100 pt-3">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[11px] font-medium text-gray-400">{score.nom}</p>
+          {dernier ? (
+            <>
+              <p className="text-sm text-gray-800">
+                <span className="font-semibold">{dernier.total}</span>
+                <span className="text-gray-400"> / {score.max}</span>
+                <span className="text-[11px] text-gray-400"> — le {formatDateShort(dernier.fait.fait_le)}
+                  {resultats[1] && ` · précédent : ${resultats[1].total} le ${formatDateShort(resultats[1].fait.fait_le)}`}
+                </span>
+              </p>
+              <p className="text-[11px] text-gray-500">{score.lecture(dernier.total, contexte)}</p>
+            </>
+          ) : (
+            <p className="text-sm text-gray-400">Jamais calculé.</p>
+          )}
+        </div>
+        {!edition && (
+          <button onClick={() => { setReponses(reponsesDeDepart(score, faits, contexte)); setEdition(true) }}
+            className="shrink-0 text-xs text-primary-600 hover:underline">
+            {dernier ? 'Recalculer' : 'Calculer'}
+          </button>
+        )}
+      </div>
+      {edition && (
+        <div className="mt-2 rounded-lg bg-gray-50 p-3 space-y-2">
+          {score.items.map((it) => it.options ? (
+            <div key={it.cle}>
+              <p className="text-[11px] text-gray-500 mb-1">{it.label}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {it.options.map((o, i) => (
+                  <button key={i} type="button"
+                    onClick={() => setReponses((r) => ({ ...r, [it.cle]: String(i) }))}
+                    className={`text-xs rounded-full border px-2.5 py-1 transition ${reponses[it.cle] === String(i) ? 'bg-primary-500 border-primary-500 text-white' : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'}`}>
+                    {o.label} <span className="opacity-70">+{o.points}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <label key={it.cle} className="flex items-start gap-2 text-sm text-gray-700 cursor-pointer">
+              <input type="checkbox" className="mt-0.5 h-4 w-4 accent-primary-500"
+                checked={reponses[it.cle] === 'oui'}
+                onChange={(e) => setReponses((r) => ({ ...r, [it.cle]: e.target.checked ? 'oui' : '' }))} />
+              <span className="flex-1">{it.label}</span>
+              <span className="text-[11px] text-gray-400">+{it.points ?? 1}</span>
+            </label>
+          ))}
+          <div className="border-t border-gray-200 pt-2">
+            <p className="text-sm text-gray-800">
+              Total : <span className="font-semibold">{total}</span><span className="text-gray-400"> / {score.max}</span>
+            </p>
+            {complet
+              ? <p className="text-[11px] text-gray-600">{score.lecture(total, contexte)}</p>
+              : <p className="text-[11px] text-gray-400">Répondez à toutes les questions à choix pour lire le résultat.</p>}
+            <p className="text-[10px] text-gray-400 mt-0.5">{score.reference}</p>
+          </div>
+          <div className="flex flex-wrap gap-2 pt-1">
+            <button disabled={enCours || !complet}
+              onClick={async () => {
+                setEnCours(true)
+                const gardees = Object.fromEntries(Object.entries(reponses).filter(([, v]) => v !== ''))
+                const ok = await onEnregistrer(gardees, total)
+                setEnCours(false)
+                if (ok) setEdition(false)
+              }}
+              className="text-xs font-medium bg-primary-500 text-white rounded-lg px-3 py-1.5 hover:bg-primary-600 transition disabled:opacity-50">
+              {enCours ? 'Enregistrement…' : 'Enregistrer'}
+            </button>
             <button onClick={() => setEdition(false)} className="text-xs text-gray-500 hover:underline">Annuler</button>
           </div>
         </div>

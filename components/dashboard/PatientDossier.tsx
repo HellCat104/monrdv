@@ -1595,6 +1595,7 @@ export default function PatientDossier({
                   config={brancheSpe}
                   patientId={patient.id}
                   doctorId={doctorId}
+                  patient={{ age: ageFromBirthDate(patient.birth_date) ?? patient.age ?? null, sexe: patient.sex ?? null }}
                   mesures={vitals as unknown as { measured_at: string; values: Record<string, unknown> }[]}
                   onMesure={(ligne) => setVitals((prev) => [ligne as unknown as VitalSign, ...prev]
                     .sort((a, b) => String(b.measured_at).localeCompare(String(a.measured_at))))}

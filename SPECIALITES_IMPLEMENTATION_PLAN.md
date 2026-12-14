@@ -107,7 +107,7 @@ Une seule mise en ligne par session ([[regrouper les mises en ligne]]).
 - Questionnaires : **complets** à l'écran. ⚠ Avant mise en ligne de CAT, Epworth, ACT, IIEF-5 :
   vérifier/obtenir les licences d'usage dans un logiciel commercial (signalé à chaque phase).
 
-## Phase 1 — socle + endocrinologie (14 déc. 2026, en local, NON POUSSÉE)
+## Phase 1 — socle + endocrinologie (14 déc. 2026, VALIDÉE, EN LIGNE)
 
 Livré (l'endocrinologie sert de première branche, le socle seul n'aurait rien eu de visible) :
 - carte « Suivi » en tête du dossier : 4 chiffres (HbA1c, poids + IMC, tension, LDL ; TSH si
@@ -127,10 +127,42 @@ Tests : 14 tests unitaires (326 au total, tout passe) ; v121 rejouée sur PGlite
 isolation entre médecins, rien ne s'efface, anon sans droit) ; build OK ; carte essayée dans le
 navigateur avec données fictives (courbe, saisie, « Fait », fiche, téléphone 375 px).
 
-Reste pour valider en production : v121 à passer par Asmaa, poussée à autoriser, essai sur un
-compte endocrinologue de test.
+En production (14 déc.) : v121 passée et vérifiée (droits, RLS, branches) ; poussée 9798479.
+Essai réel sur Ben Ali passé temporairement en Endocrinologue, patient « Fatima ESSAI Diabète » :
+carte, suivi, fond d'œil « Fait », insuline, courbe, consultation et compte rendu — tout fonctionne.
+Deux défauts trouvés et corrigés (6bf1f16, en ligne, vérifiés) : rubrique « Constantes » (virgule,
+écart, dernière valeur de chaque chiffre, datée) ; compte rendu sans les questions de trame vides.
+Ben Ali remis en Dentiste.
+
+## Phase 2 — cardiologie (14 déc. 2026, en local, NON POUSSÉE)
+
+Livré :
+- carte « Suivi — Cardiologie » : tension, fréquence, LDL, poids + IMC ; FEVG et INR dès qu'ils sont
+  mesurés (5 ou 6 chiffres → trois par ligne) ;
+- fiche « Facteurs de risque » (cases présent/absent + tabac) — le résumé ne cite que ce qui est
+  présent ; fiche « Traitement antithrombotique » (AVK, AOD, antiagrégant, double ; molécule ; durée) ;
+- **scores** (nouveau dans le socle, servira à toutes les branches) : CHA₂DS₂-VA (ESC 2024, sans
+  le sexe ; seuils 1 et 2) et HAS-BLED (Pisters 2010 ; seuil 3). Total en direct, lecture et
+  référence affichées, réponses gardées avec le total ; le recalcul repart du précédent, l'âge du
+  dossier et les facteurs déjà notés pré-remplis ; l'ancien résultat reste affiché ;
+- suivis activables : « sous AVK » (INR mensuel), « sous AOD » (créatinine annuelle) ;
+- consultation de cardiologie : 11 rubriques dont « ECG et échocardiographie au cabinet » (colonne
+  existante) ; 6 trames (douleur thoracique, HTA, FA, insuffisance cardiaque, palpitations/malaise,
+  ECG + écho).
+
+Écarté, volontairement : SCORE2 (tables calibrées pour l'Europe, pas le Maroc — un chiffre faux
+affiché avec assurance) ; import de tracés ECG/Holter/écho (aucune connexion aux appareils).
+Licences : CHA₂DS₂-VA et HAS-BLED sont des scores publiés, libres d'usage — rien à vérifier.
+
+Migration **v122** : ouverture de la branche (« cardiolog », pas « cardi » : le chirurgien cardiaque
+reste hors branche). Aucune table, aucune ligne modifiée.
+
+Tests : 8 tests cardio + cohérence de chaque configuration (336 au total, tout passe) ; v122
+rejouée sur PGlite (19/19) ; build OK ; carte essayée dans le navigateur avec données fictives
+(fiche, recalcul pré-rempli 2 → 3, HAS-BLED, téléphone 375 px).
 
 ## Suivi
 
 - [x] Phase 0 — 14 déc. 2026
-- [x] Phase 1 — socle + endocrinologie, en local (14 déc. 2026) — en attente de validation
+- [x] Phase 1 — socle + endocrinologie — validée, en ligne (14 déc. 2026)
+- [x] Phase 2 — cardiologie, en local (14 déc. 2026) — en attente de validation
