@@ -35,6 +35,7 @@ import { ENDOCRINO } from '@/lib/specialite-endocrino'
 import { CARDIO } from '@/lib/specialite-cardio'
 import { GYNECO } from '@/lib/specialite-gyneco'
 import { PNEUMO } from '@/lib/specialite-pneumo'
+import { RHUMATO } from '@/lib/specialite-rhumato'
 
 export type CleBranche =
   | 'endocrino' | 'cardio' | 'gyneco' | 'pneumo' | 'rhumato'
@@ -441,13 +442,47 @@ export interface ItemScore {
   label: string
   points?: number
   options?: { label: string; points: number }[]
+  /** Une valeur saisie (VS, EVA 0–10…), bornée. */
+  nombre?: { min: number; max: number; pas?: number; unite?: string }
+  /** Un décompte articulaire sur le schéma des 28 articulations (DAS28) :
+   *  la réponse est la liste des articulations cochées. */
+  articulations?: 'douloureuses' | 'gonflees'
   aide?: string
+}
+
+/** Les 28 articulations du DAS28, de chaque côté. */
+export const ARTICULATIONS_28: { cle: string; label: string }[] = [
+  { cle: 'epaule', label: 'Épaule' }, { cle: 'coude', label: 'Coude' }, { cle: 'poignet', label: 'Poignet' },
+  ...[1, 2, 3, 4, 5].map((n) => ({ cle: `mcp${n}`, label: `MCP ${n}` })),
+  ...[1, 2, 3, 4, 5].map((n) => ({ cle: `ipp${n}`, label: n === 1 ? 'IP du pouce' : `IPP ${n}` })),
+  { cle: 'genou', label: 'Genou' },
+]
+const CLES_ARTICULATIONS = new Set(ARTICULATIONS_28.flatMap((a) => [`${a.cle}_d`, `${a.cle}_g`]))
+
+/** Les articulations cochées (« epaule_d,mcp2_g ») — inconnues et doublons
+ *  écartés. */
+export function articulationsCochees(reponse: string | undefined): string[] {
+  const cles = (reponse ?? '').split(',').map((c) => c.trim()).filter((c) => CLES_ARTICULATIONS.has(c))
+  return cles.filter((c, i) => cles.indexOf(c) === i)
+}
+
+/** La valeur numérique d'une réponse « nombre », dans ses bornes ; null
+ *  sinon (vide, illisible, hors bornes). */
+export function nombreSaisi(item: ItemScore, reponse: string | undefined): number | null {
+  if (!item.nombre || reponse == null) return null
+  const brut = reponse.trim().replace(',', '.')
+  if (!brut) return null
+  const n = Number(brut)
+  if (!Number.isFinite(n) || n < item.nombre.min || n > item.nombre.max) return null
+  return n
 }
 
 export interface ContextePatient {
   age?: number | null
   /** 'M' | 'F' */
   sexe?: string | null
+  /** La dernière valeur connue de chaque chiffre (VS, CRP…). */
+  derniers?: Record<string, number>
   /** Les fiches en vigueur (clé de fiche → données) : un facteur de risque
    *  déjà noté n'a pas à être recoché dans le score. */
   fiches?: Record<string, Record<string, unknown> | undefined>
@@ -457,7 +492,17 @@ export interface ScoreSuivi {
   cle: string
   nom: string
   items: ItemScore[]
-  max: number
+  /** Le maximum d'un score à points (« 3 / 8 »). Absent d'un score calculé
+   *  par formule (DAS28), dont on n'affiche pas de « sur ». */
+  max?: number
+  /** Un score calculé par FORMULE plutôt qu'en additionnant des points :
+   *  la valeur, ou null tant qu'une donnée manque. */
+  calculer?: (reponses: ReponsesScore) => number | null
+  /** Décimales affichées (un DAS28 se lit à 2 décimales). */
+  decimales?: number
+  /** Ne jamais reprendre les réponses du calcul précédent : un décompte
+   *  articulaire ou une EVA d'il y a trois mois ne décrit pas aujourd'hui. */
+  repartDeZero?: boolean
   /** La référence publiée, affichée sous le résultat. */
   reference: string
   /** La lecture du total selon les seuils publiés. */
@@ -490,7 +535,17 @@ export function totalScore(score: ScoreSuivi, reponses: ReponsesScore): number {
 /** Toutes les questions à options ont-elles une réponse ? (Une case non
  *  cochée est une réponse : « absent ».) */
 export function scoreComplet(score: ScoreSuivi, reponses: ReponsesScore): boolean {
+  if (score.calculer) return score.calculer(reponses) != null
   return score.items.every((it) => !it.options || (reponses[it.cle] != null && reponses[it.cle] !== '' && !!it.options[Number(reponses[it.cle])]))
+}
+
+/** La valeur à enregistrer : la formule pour un score calculé, la somme des
+ *  points sinon — null tant que le score n'est pas complet. Arrondie à ses
+ *  décimales. */
+export function valeurScore(score: ScoreSuivi, reponses: ReponsesScore): number | null {
+  if (!scoreComplet(score, reponses)) return null
+  const v = score.calculer ? score.calculer(reponses)! : totalScore(score, reponses)
+  return arrondir(v, score.decimales ?? 0)
 }
 
 /** Un score s'affiche-t-il ? Sans suivi de rattachement, toujours ; sinon,
@@ -504,7 +559,7 @@ export function scoreVisible(score: ScoreSuivi, faits: FaitSuivi[]): boolean {
  *  que le dossier sait aujourd'hui (l'âge a pu changer de tranche) — le
  *  dossier l'emporte, le médecin corrige. */
 export function reponsesDeDepart(score: ScoreSuivi, faits: FaitSuivi[], contexte: ContextePatient): ReponsesScore {
-  const dernier = resultatsScore(faits, score.cle)[0]
+  const dernier = score.repartDeZero ? undefined : resultatsScore(faits, score.cle)[0]
   const avant = (dernier?.fait.donnees?.reponses ?? {}) as ReponsesScore
   return { ...avant, ...(score.preremplir?.(contexte) ?? {}) }
 }
@@ -527,7 +582,7 @@ export function resultatsScore(faits: FaitSuivi[], cle: string): { fait: FaitSui
  *
  *  Doit rester synchronisée avec brancheDeveloppee() (lib/plan.ts) et la
  *  fonction SQL branche_developpee (v121 et suivantes). */
-export const BRANCHES_SPECIALITE: ConfigSpecialite[] = [ENDOCRINO, CARDIO, GYNECO, PNEUMO]
+export const BRANCHES_SPECIALITE: ConfigSpecialite[] = [ENDOCRINO, CARDIO, GYNECO, PNEUMO, RHUMATO]
 
 /** La branche de spécialité d'un médecin, s'il en a une. Un médecin à deux
  *  spécialités prend la première reconnue dans l'ordre de ses libellés. */

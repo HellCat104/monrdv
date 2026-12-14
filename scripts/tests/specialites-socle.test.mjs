@@ -128,9 +128,9 @@ test('branche : l’endocrinologue est reconnu, et seulement lui', () => {
     assert.equal(brancheSpecialite([s]), null, String(s))
   }
   // Les branches pas encore ouvertes restent fermées.
-  for (const s of ['Urologue', 'Oncologue', 'Psychiatre', 'Psychologue', 'Rhumatologue', 'Ophtalmologue', 'ORL']) assert.equal(brancheDeveloppee([s]), false, s)
+  for (const s of ['Urologue', 'Oncologue', 'Psychiatre', 'Psychologue', 'Ophtalmologue', 'ORL']) assert.equal(brancheDeveloppee([s]), false, s)
   assert.equal(brancheSpecialite(specialitesDu({ specialty: 'Endocrinologue', specialties: [] }))?.cle, 'endocrino')
-  assert.deepEqual(BRANCHES_SPECIALITE.map((b) => b.cle), ['endocrino', 'cardio', 'gyneco', 'pneumo'])
+  assert.deepEqual(BRANCHES_SPECIALITE.map((b) => b.cle), ['endocrino', 'cardio', 'gyneco', 'pneumo', 'rhumato'])
 })
 
 test('catalogue de constantes : les chiffres de la spécialité s’ajoutent, sans doublon, et seulement chez elle', () => {
@@ -171,6 +171,9 @@ for (const CONF of BRANCHES_SPECIALITE) test(`configuration ${CONF.nom} : cohér
   for (const sc of ENDOCRINO.scores ?? []) {
     if (sc.programme) assert.ok(ENDOCRINO.programmes.some((p) => p.cle === sc.programme), `${sc.cle} : suivi ${sc.programme}`)
     assert.equal(new Set(sc.items.map((i) => i.cle)).size, sc.items.length, sc.cle)
+    // Un score par formule (DAS28) n'a pas de « sur » ; un score à points, si.
+    assert.ok(!!sc.calculer !== (sc.max != null), `${sc.cle} : formule OU maximum`)
+    if (sc.calculer) continue
     const max = sc.items.reduce((t, i) => t + (i.options ? Math.max(...i.options.map((o) => o.points)) : (i.points ?? 1)), 0)
     assert.equal(max, sc.max, `${sc.cle} : maximum`)
   }

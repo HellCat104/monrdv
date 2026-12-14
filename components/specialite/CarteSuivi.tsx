@@ -26,7 +26,8 @@ import { formatDateShort, getNowInMaroc } from '@/lib/utils'
 import {
   etatIndicateur, imc, serie, valeursSaisies, programmeActif, ficheEnVigueur,
   etatEcheances, phraseEcheance, resumeFiche, jourDe,
-  totalScore, scoreComplet, resultatsScore, reponsesDeDepart, dateAncre, etatJalons, phraseJalon, scoreVisible,
+  scoreComplet, resultatsScore, reponsesDeDepart, dateAncre, etatJalons, phraseJalon, scoreVisible,
+  valeurScore, nombreSaisi, articulationsCochees, ARTICULATIONS_28, type ItemScore,
   type ConfigSpecialite, type FaitSuivi, type Mesure, type IndicateurSuivi, type FicheSuivi,
   type ScoreSuivi, type ReponsesScore, type ContextePatient,
 } from '@/lib/specialites'
@@ -91,6 +92,9 @@ export default function CarteSuivi({
   const contexte: ContextePatient = {
     age: patient?.age ?? null,
     sexe: patient?.sexe ?? null,
+    derniers: Object.fromEntries(config.indicateurs
+      .map((i) => [i.key, etatIndicateur(mesures, i.key).derniere] as const)
+      .filter((x): x is readonly [string, number] => x[1] != null)),
     fiches: Object.fromEntries(config.fiches.map((f) => [f.cle, ficheEnVigueur(faits, f.cle).actuelle?.donnees ?? undefined])),
   }
 
@@ -541,8 +545,11 @@ function BlocScore({ score, faits, contexte, onEnregistrer, demande = false, onD
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [demande])
   const [enCours, setEnCours] = useState(false)
-  const total = totalScore(score, reponses)
+  const valeur = valeurScore(score, reponses)
   const complet = scoreComplet(score, reponses)
+  const fr = (v: number) => v.toLocaleString('fr-FR', { minimumFractionDigits: score.decimales ?? 0, maximumFractionDigits: score.decimales ?? 0 })
+  const surMax = score.max != null ? <span className="text-gray-400"> / {score.max}</span> : null
+  const articulaires = score.items.filter((it) => it.articulations)
 
   return (
     <div className="border-t border-gray-100 pt-3">
@@ -552,10 +559,10 @@ function BlocScore({ score, faits, contexte, onEnregistrer, demande = false, onD
           {dernier ? (
             <>
               <p className="text-sm text-gray-800">
-                <span className="font-semibold">{dernier.total}</span>
-                <span className="text-gray-400"> / {score.max}</span>
+                <span className="font-semibold">{fr(dernier.total)}</span>
+                {surMax}
                 <span className="text-[11px] text-gray-400"> — le {formatDateShort(dernier.fait.fait_le)}
-                  {resultats[1] && ` · précédent : ${resultats[1].total} le ${formatDateShort(resultats[1].fait.fait_le)}`}
+                  {resultats[1] && ` · précédent : ${fr(resultats[1].total)} le ${formatDateShort(resultats[1].fait.fait_le)}`}
                 </span>
               </p>
               <p className="text-[11px] text-gray-500">{score.lecture(dernier.total, contexte)}</p>
@@ -573,7 +580,19 @@ function BlocScore({ score, faits, contexte, onEnregistrer, demande = false, onD
       </div>
       {edition && (
         <div className="mt-2 rounded-lg bg-gray-50 p-3 space-y-2">
-          {score.items.map((it) => it.options ? (
+          {articulaires.length > 0 && (
+            <SchemaArticulaire items={articulaires} reponses={reponses}
+              onBasculer={(cle, articulation) => setReponses((r) => {
+                // Depuis l'état courant : deux clics rapides comptent tous les deux.
+                const cochees = articulationsCochees(r[cle])
+                const liste = cochees.includes(articulation) ? cochees.filter((c) => c !== articulation) : [...cochees, articulation]
+                return { ...r, [cle]: liste.join(',') }
+              })} />
+          )}
+          {score.items.filter((it) => !it.articulations).map((it) => it.nombre ? (
+            <ChampNombre key={it.cle} item={it} valeur={reponses[it.cle] ?? ''}
+              onChange={(v) => setReponses((r) => ({ ...r, [it.cle]: v }))} />
+          ) : it.options ? (
             <div key={it.cle}>
               <p className="text-[11px] text-gray-500 mb-1">{it.label}</p>
               <div className="flex flex-wrap gap-1.5">
@@ -582,7 +601,8 @@ function BlocScore({ score, faits, contexte, onEnregistrer, demande = false, onD
                     onClick={() => setReponses((r) => ({ ...r, [it.cle]: String(i) }))}
                     className={`text-xs rounded-full border px-2.5 py-1 transition ${reponses[it.cle] === String(i) ? 'bg-primary-500 border-primary-500 text-white' : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'}`}>
                     {/* « 3 » n'a pas besoin de « +3 » (échelles 0–5 du CAT). */}
-                    {o.label}{o.label !== String(o.points) && <span className="opacity-70"> +{o.points}</span>}
+                    {/* …ni un choix sans points (VS ou CRP du DAS28). */}
+                    {o.label}{o.label !== String(o.points) && it.options!.some((x) => x.points !== 0) && <span className="opacity-70"> +{o.points}</span>}
                   </button>
                 ))}
               </div>
@@ -598,19 +618,20 @@ function BlocScore({ score, faits, contexte, onEnregistrer, demande = false, onD
           ))}
           <div className="border-t border-gray-200 pt-2">
             <p className="text-sm text-gray-800">
-              Total : <span className="font-semibold">{total}</span><span className="text-gray-400"> / {score.max}</span>
+              {score.calculer ? 'Résultat' : 'Total'} : <span className="font-semibold">{valeur != null ? fr(valeur) : '—'}</span>{surMax}
             </p>
-            {complet
-              ? <p className="text-[11px] text-gray-600">{score.lecture(total, contexte)}</p>
-              : <p className="text-[11px] text-gray-400">Répondez à toutes les questions à choix pour lire le résultat.</p>}
+            {complet && valeur != null
+              ? <p className="text-[11px] text-gray-600">{score.lecture(valeur, contexte)}</p>
+              : <p className="text-[11px] text-gray-400">{score.calculer ? 'Complétez les valeurs pour lire le résultat.' : 'Répondez à toutes les questions à choix pour lire le résultat.'}</p>}
             <p className="text-[10px] text-gray-400 mt-0.5">{score.reference}</p>
           </div>
           <div className="flex flex-wrap gap-2 pt-1">
-            <button disabled={enCours || !complet}
+            <button disabled={enCours || !complet || valeur == null}
               onClick={async () => {
+                if (valeur == null) return
                 setEnCours(true)
                 const gardees = Object.fromEntries(Object.entries(reponses).filter(([, v]) => v !== ''))
-                const ok = await onEnregistrer(gardees, total)
+                const ok = await onEnregistrer(gardees, valeur)
                 setEnCours(false)
                 if (ok) setEdition(false)
               }}
@@ -621,6 +642,72 @@ function BlocScore({ score, faits, contexte, onEnregistrer, demande = false, onD
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+// ── Une valeur saisie dans un score (VS, EVA…) ──────────────────────────────
+
+function ChampNombre({ item, valeur, onChange }: { item: ItemScore; valeur: string; onChange: (v: string) => void }) {
+  const n = item.nombre!
+  const hors = valeur.trim() !== '' && nombreSaisi(item, valeur) == null
+  return (
+    <label className="flex items-center gap-2 text-sm text-gray-700">
+      <span className="flex-1">{item.label}</span>
+      <input type="text" inputMode="decimal" value={valeur} onChange={(e) => onChange(e.target.value)}
+        placeholder={`${n.min}–${n.max}`}
+        className={`w-20 border rounded-md px-2 py-1 text-sm bg-white text-right ${hors ? 'border-red-300' : 'border-gray-200'}`} />
+      <span className="w-12 text-[11px] text-gray-400">{n.unite ?? ''}</span>
+    </label>
+  )
+}
+
+// ── Le schéma des 28 articulations (DAS28) ──────────────────────────────────
+//
+// Une ligne par articulation, droite puis gauche ; pour chaque côté, une case
+// « douloureuse » et une case « gonflée ». Le décompte se fait tout seul.
+
+function SchemaArticulaire({ items, reponses, onBasculer }: {
+  items: ItemScore[]; reponses: ReponsesScore; onBasculer: (cle: string, articulation: string) => void
+}) {
+  const colonnes = items.map((it) => ({ it, cochees: articulationsCochees(reponses[it.cle]) }))
+  const court = (it: ItemScore) => (it.articulations === 'douloureuses' ? 'Doul.' : 'Gonfl.')
+  return (
+    <div>
+      <p className="text-[11px] text-gray-500 mb-1">
+        {colonnes.map(({ it, cochees }) => `${it.label} : ${cochees.length}`).join(' · ')}
+      </p>
+      <table className="w-full text-xs">
+        <thead>
+          <tr className="text-[10px] text-gray-400">
+            <th className="text-left font-normal" />
+            <th className="font-normal" colSpan={colonnes.length}>Droite</th>
+            <th className="font-normal" colSpan={colonnes.length}>Gauche</th>
+          </tr>
+          <tr className="text-[10px] text-gray-400">
+            <th />
+            {['d', 'g'].flatMap((c) => colonnes.map(({ it }) => <th key={`${c}${it.cle}`} className="font-normal">{court(it)}</th>))}
+          </tr>
+        </thead>
+        <tbody>
+          {ARTICULATIONS_28.map((a) => (
+            <tr key={a.cle}>
+              <td className="text-gray-700 py-0.5">{a.label}</td>
+              {['d', 'g'].flatMap((c) => colonnes.map(({ it, cochees }) => {
+                const cle = `${a.cle}_${c}`
+                const on = cochees.includes(cle)
+                return (
+                  <td key={`${cle}${it.cle}`} className="text-center py-0.5">
+                    <button type="button" aria-pressed={on} aria-label={`${a.label} ${c === 'd' ? 'droite' : 'gauche'} ${it.articulations === 'douloureuses' ? 'douloureuse' : 'gonflée'}`}
+                      onClick={() => onBasculer(it.cle, cle)}
+                      className={`h-5 w-5 rounded border transition ${on ? (it.articulations === 'douloureuses' ? 'bg-amber-400 border-amber-400' : 'bg-primary-500 border-primary-500') : 'bg-white border-gray-300 hover:border-gray-400'}`} />
+                  </td>
+                )
+              }))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   )
 }

@@ -211,7 +211,7 @@ date, consultation « Grossesse — suivi » et compte rendu — tout fonctionne
 compte rendu ne disait pas le terme. Corrigé en phase 4 (fiches « datantes » reprises en tête des
 constantes). Ben Ali remis en Dentiste.
 
-## Phase 4 — pneumologie (14 déc. 2026, en local, NON POUSSÉE)
+## Phase 4 — pneumologie (14 déc. 2026, VALIDÉE, EN LIGNE)
 
 Livré :
 - carte « Suivi — Pneumologie » : VEMS (% de la théorique), VEMS/CVF, SpO₂, poids + IMC ; débit de
@@ -245,10 +245,48 @@ Tests : 10 tests pneumo (357 au total, tout passe) ; v124 rejouée sur PGlite (2
 carte essayée dans le navigateur (Calculer → ACT pré-rempli, tuberculose ajoutée, BPCO activée,
 téléphone 375 px).
 
+En production (14 déc.) : v124 passée (Success, 2573 octets identiques) ; poussée 44c4c7c. Essai réel
+sur Ben Ali passé temporairement en Pneumologue, patient « Driss ESSAI Asthme » : suivi de l'asthme
+activé, ACT 17/25 calculé et enregistré, tabagisme, tuberculose (« 3e mois de traitement »,
+bacilloscopie de fin de 2e mois signalée), mesures (VEMS 72 %, IMC 24,8), consultation « Tuberculose »
+dont les constantes s'ouvrent sur la ligne de tuberculose, compte rendu « Pneumologue » conforme.
+Ben Ali remis en Dentiste.
+
+## Phase 5 — rhumatologie (14 déc. 2026, en local, NON POUSSÉE)
+
+Livré :
+- carte « Suivi — Rhumatologie » : CRP, VS, douleur (EVA), poids + IMC ; uricémie, T-scores et
+  vitamine D dès qu'ils sont mesurés ;
+- fiches « Traitement de fond » (type, molécule et dose, date de début → « depuis le … (10 mois) ») et
+  « Corticothérapie » (facultative) — toutes deux reprises en tête des constantes de la consultation ;
+- DAS28 : schéma des 28 articulations (droite/gauche, douloureuse/gonflée), décompte automatique, VS ou
+  CRP au choix (la dernière valeur du dossier pré-remplie), EVA du patient ; résultat à 2 décimales et
+  lecture EULAR ; repart de zéro à chaque calcul ;
+- BASDAI : six EVA de 0 à 10, formule publiée, seuil 4 ;
+- suivis : polyarthrite (DAS28 et bilan de tolérance 3 mois, radios 1 an), spondyloarthrite (BASDAI
+  3 mois, CRP 6 mois), biothérapie (tolérance 3 mois, dépistage tuberculose et grippe 1 an),
+  ostéoporose (densitométrie 2 ans, vitamine D 1 an), goutte (uricémie 6 mois) ;
+- consultation : rubrique « Échographie et gestes au cabinet » ; 6 trames (lombalgie/sciatique,
+  polyarthrite, spondyloarthrite, arthrose, ostéoporose, goutte/arthrite aiguë).
+
+Ajouts au socle : scores calculés par formule (sans « / max »), valeurs saisies bornées, schéma
+articulaire, option « repartir de zéro », dernières mesures transmises au pré-remplissage.
+
+Écarté : FRAX (outil protégé, à calculer sur le site officiel — rappelé dans la trame ostéoporose) ;
+images d'échographie. DAS28 et BASDAI : formules publiées, pas de licence à demander.
+
+Migration **v125** : ouverture de la branche (« rhumato »). Aucune table, aucune ligne modifiée.
+
+Tests : 12 tests rhumato (369 au total, tout passe), dont les deux formules contrôlées à la main et
+les seuils EULAR à la décimale ; v125 rejouée sur PGlite (29/29) ; build OK ; carte essayée dans le
+navigateur. Défauts trouvés et corrigés à l'essai : deux clics rapides sur le schéma ne comptaient
+qu'une articulation ; le choix VS/CRP affichait « +0 ».
+
 ## Suivi
 
 - [x] Phase 0 — 14 déc. 2026
 - [x] Phase 1 — socle + endocrinologie — validée, en ligne (14 déc. 2026)
 - [x] Phase 2 — cardiologie — validée, en ligne (14 déc. 2026)
 - [x] Phase 3 — gynécologie — validée, en ligne (14 déc. 2026)
-- [x] Phase 4 — pneumologie, en local (14 déc. 2026) — en attente de validation
+- [x] Phase 4 — pneumologie — validée, en ligne (14 déc. 2026)
+- [x] Phase 5 — rhumatologie, en local (14 déc. 2026) — en attente de validation
