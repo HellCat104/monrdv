@@ -40,6 +40,7 @@ import { OPHTALMO } from '@/lib/specialite-ophtalmo'
 import { ORL } from '@/lib/specialite-orl'
 import { UROLOGIE } from '@/lib/specialite-uro'
 import { PSYCHIATRIE } from '@/lib/specialite-psy'
+import { ONCOLOGIE } from '@/lib/specialite-onco'
 
 export type CleBranche =
   | 'endocrino' | 'cardio' | 'gyneco' | 'pneumo' | 'rhumato'
@@ -167,6 +168,14 @@ export interface ConfigSpecialite {
   trames: TrameConsultation[]
   /** L'aide du bouton « Consultation » du menu Nouveau. */
   aideConsultation: string
+  /** La carte porte le bloc des cures de chimiothérapie (oncologie). */
+  cures?: boolean
+  /** Des lignes propres à la spécialité, en fin de l'en-tête de consultation
+   *  (la dernière cure et ses doses). Reçoit TOUS les faits demandés par
+   *  `typesConsultation`. */
+  resumeConsultation?: (faits: FaitSuivi[], aujourdhui: string) => string[]
+  /** Les types de faits à charger en plus pour `resumeConsultation`. */
+  typesConsultation?: string[]
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -618,6 +627,30 @@ export function ligneCotes(ind: IndicateurSuivi, partenaire: IndicateurSuivi, me
   return `${ind.titreCouple ?? ind.label} : ${morceaux.join(' · ')}`
 }
 
+/** Un couple qui se lit en fraction (la tension) en UNE ligne de
+ *  consultation : « Tension : 118/74 mmHg », daté s'il n'est pas du jour,
+ *  avec la précédente : « — précédente : 125/80 le 01/06/2026 ». Seules
+ *  comptent les mesures où les DEUX chiffres ont été saisis ensemble. Null
+ *  s'il n'y en a aucune (le médecin a noté la systolique seule : on retombe
+ *  sur une ligne par chiffre). */
+export function ligneFraction(ind: IndicateurSuivi, partenaire: IndicateurSuivi, mesures: Mesure[], aujourdhui: string): string | null {
+  if (ind.cotes) return null
+  const nb = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+  const couples = [...mesures]
+    .sort((a, b) => a.measured_at.localeCompare(b.measured_at))
+    .map((m) => ({ jour: jourDe(m.measured_at), a: nb(m.values[ind.key]), b: nb(m.values[partenaire.key]) }))
+    .filter((c): c is { jour: string; a: number; b: number } => c.a != null && c.b != null)
+  const der = couples[couples.length - 1]
+  if (!der) return null
+  const fr = (v: number, dec?: number) => v.toLocaleString('fr-FR', { maximumFractionDigits: dec ?? 1 })
+  const ecrire = (c: { a: number; b: number }) => `${fr(c.a, ind.decimales)}/${fr(c.b, partenaire.decimales)}`
+  let ligne = `${ind.titreCouple ?? 'Tension'} : ${avecUnite(ecrire(der), ind.unit)}`
+  if (der.jour !== aujourdhui) ligne += ` (le ${jjmmaaaa(der.jour)})`
+  const pre = couples[couples.length - 2]
+  if (pre) ligne += ` — précédente : ${ecrire(pre)} le ${jjmmaaaa(pre.jour)}`
+  return ligne
+}
+
 /** Ce que la spécialité ajoute en tête de « Constantes et résultats » d'une
  *  nouvelle consultation (et donc du compte rendu) :
  *  - les fiches marquées `dansConsultation` (terme de grossesse, traitement
@@ -641,7 +674,7 @@ export function lignesConsultation(config: ConfigSpecialite, faits: FaitSuivi[],
     const alerte = sc.alerte?.((dernier.fait.donnees?.reponses ?? {}) as ReponsesScore)
     return `${nom} : ${v}${sc.max != null ? ` / ${sc.max}` : ''}${quand} — ${sc.lecture(dernier.total, contexte)}${alerte ? ` ${alerte}` : ''}`
   })
-  return [...fiches, ...scores].filter(Boolean)
+  return [...fiches, ...scores, ...(config.resumeConsultation?.(faits, aujourdhui) ?? [])].filter(Boolean)
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -654,7 +687,7 @@ export function lignesConsultation(config: ConfigSpecialite, faits: FaitSuivi[],
  *
  *  Doit rester synchronisée avec brancheDeveloppee() (lib/plan.ts) et la
  *  fonction SQL branche_developpee (v121 et suivantes). */
-export const BRANCHES_SPECIALITE: ConfigSpecialite[] = [ENDOCRINO, CARDIO, GYNECO, PNEUMO, RHUMATO, OPHTALMO, ORL, UROLOGIE, PSYCHIATRIE]
+export const BRANCHES_SPECIALITE: ConfigSpecialite[] = [ENDOCRINO, CARDIO, GYNECO, PNEUMO, RHUMATO, OPHTALMO, ORL, UROLOGIE, PSYCHIATRIE, ONCOLOGIE]
 
 /** La branche de spécialité d'un médecin, s'il en a une. Un médecin à deux
  *  spécialités prend la première reconnue dans l'ordre de ses libellés. */

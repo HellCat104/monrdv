@@ -128,9 +128,9 @@ test('branche : l’endocrinologue est reconnu, et seulement lui', () => {
     assert.equal(brancheSpecialite([s]), null, String(s))
   }
   // Les branches pas encore ouvertes restent fermées.
-  for (const s of ['Néphrologue', 'Oncologue', 'Neurologue', 'Psychologue', 'Orthoptiste', 'Orthophoniste', 'Audioprothésiste']) assert.equal(brancheDeveloppee([s]), false, s)
+  for (const s of ['Néphrologue', 'Hématologue', 'Neurologue', 'Psychologue', 'Orthoptiste', 'Orthophoniste', 'Audioprothésiste']) assert.equal(brancheDeveloppee([s]), false, s)
   assert.equal(brancheSpecialite(specialitesDu({ specialty: 'Endocrinologue', specialties: [] }))?.cle, 'endocrino')
-  assert.deepEqual(BRANCHES_SPECIALITE.map((b) => b.cle), ['endocrino', 'cardio', 'gyneco', 'pneumo', 'rhumato', 'ophtalmo', 'orl', 'uro', 'psy'])
+  assert.deepEqual(BRANCHES_SPECIALITE.map((b) => b.cle), ['endocrino', 'cardio', 'gyneco', 'pneumo', 'rhumato', 'ophtalmo', 'orl', 'uro', 'psy', 'onco'])
 })
 
 test('catalogue de constantes : les chiffres de la spécialité s’ajoutent, sans doublon, et seulement chez elle', () => {
@@ -190,4 +190,21 @@ test('compte rendu : les questions des trames endocrino restées vides ne s’im
   // Les constantes reprises du dossier ne sont pas des questions.
   const mesures = 'Poids : 84 kg — -2 depuis le 12/08/2026\nHbA1c : 6,9 %'
   assert.equal(sansQuestionsVides(mesures), mesures)
+})
+
+test('consultation : la tension en une ligne « 118/74 mmHg »', async () => {
+  const { ligneFraction } = await import('./specialites.js')
+  const { PSYCHIATRIE } = await import('./specialite-psy.js')
+  const ind = (k) => PSYCHIATRIE.indicateurs.find((i) => i.key === k)
+  const m = (jour, values) => ({ measured_at: `${jour}T10:00:00Z`, values })
+  const mesures = [
+    m('2026-06-01', { systolic: 125, diastolic: 80 }),
+    m('2026-09-01', { systolic: 140 }), // systolique seule : ignorée
+    m('2026-12-14', { systolic: 118, diastolic: 74, weight: 68 }),
+  ]
+  assert.equal(ligneFraction(ind('systolic'), ind('diastolic'), mesures, '2026-12-14'),
+    'Tension : 118/74 mmHg — précédente : 125/80 le 01/06/2026')
+  assert.equal(ligneFraction(ind('systolic'), ind('diastolic'), mesures.slice(0, 1), '2026-12-14'),
+    'Tension : 125/80 mmHg (le 01/06/2026)')
+  assert.equal(ligneFraction(ind('systolic'), ind('diastolic'), [m('2026-09-01', { systolic: 140 })], '2026-12-14'), null)
 })

@@ -20,7 +20,7 @@ import { formatDateFr, formatDateShort, getNowInMaroc, ageFromBirthDate } from '
 import { format } from 'date-fns'
 import ConsultationStructuree from '@/components/consultation/ConsultationStructuree'
 import DossierDeConsultation, { type DonneesDossier } from '@/components/consultation/DossierDeConsultation'
-import { brancheSpecialite, avecIndicateursDeSpecialite, serie, arrondir, lignesConsultation, avecUnite, ligneCotes, type Mesure, type FaitSuivi } from '@/lib/specialites'
+import { brancheSpecialite, avecIndicateursDeSpecialite, serie, arrondir, lignesConsultation, avecUnite, ligneCotes, ligneFraction, type Mesure, type FaitSuivi } from '@/lib/specialites'
 import { lireSansRetires } from '@/lib/motifs-dossier'
 
 /** D'où l'on vient. Une adresse du site, jamais une URL externe : un `back`
@@ -136,7 +136,7 @@ export default async function PageConsultationSpecialite({
   // de fond : … depuis 10 mois ») et le dernier résultat de chaque score
   // (« DAS28 : 4,71 — Activité modérée »). Lu à part : sans la table (v121),
   // la consultation s'ouvre quand même.
-  const typesSuivi = [...branche.fiches.filter((f) => f.dansConsultation).map((f) => `fiche:${f.cle}`), ...((branche.scores ?? []).length ? ['score'] : [])]
+  const typesSuivi = [...branche.fiches.filter((f) => f.dansConsultation).map((f) => `fiche:${f.cle}`), ...((branche.scores ?? []).length ? ['score'] : []), ...(branche.typesConsultation ?? [])]
   let lignesFiches: string[] = []
   if (typesSuivi.length > 0) {
     const { data: faitsSuivi } = await supabase.from('suivi_specialite')
@@ -149,10 +149,22 @@ export default async function PageConsultationSpecialite({
 
   // Les mesures à deux côtés (œil, oreille) s'écrivent en une ligne ; le côté
   // gauche n'a pas de ligne à lui.
-  const gauches = new Set(branche.indicateurs.filter((i) => i.cotes && i.avec).map((i) => i.avec!))
+  // De même la tension : « Tension : 118/74 mmHg », pas deux lignes
+  // « systolique » puis « diastolique » — sauf si elles n'ont jamais été
+  // saisies ensemble.
+  const couple = (i: { avec?: string }) => branche.indicateurs.find((x) => x.key === i.avec)
+  const fractions = new Map(branche.indicateurs
+    .filter((i) => i.avec && !i.cotes && couple(i))
+    .map((i) => [i.key, ligneFraction(i, couple(i)!, mesures, aujourdhui)] as const)
+    .filter((x): x is readonly [string, string] => !!x[1]))
+  const gauches = new Set([
+    ...branche.indicateurs.filter((i) => i.cotes && i.avec).map((i) => i.avec!),
+    ...branche.indicateurs.filter((i) => fractions.has(i.key)).map((i) => i.avec!),
+  ])
   const lignes = avecIndicateursDeSpecialite(VITAL_DEFS, specialitesDu(doctor))
     .filter((d) => !gauches.has(d.key))
     .map((d) => {
+      if (fractions.has(d.key)) return fractions.get(d.key)!
       const ind = branche.indicateurs.find((i) => i.key === d.key)
       const partenaire = ind?.cotes && ind.avec ? branche.indicateurs.find((i) => i.key === ind.avec) : undefined
       if (ind && partenaire) return ligneCotes(ind, partenaire, mesures, aujourdhui)

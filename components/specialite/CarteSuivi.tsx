@@ -32,6 +32,7 @@ import {
   type ScoreSuivi, type ReponsesScore, type ContextePatient,
 } from '@/lib/specialites'
 import { Activity, ArrowDown, ArrowUp, Minus, Plus, Check, X } from 'lucide-react'
+import BlocCures from '@/components/specialite/BlocCures'
 
 type LigneVital = { id: string; measured_at: string; values: Record<string, number> }
 
@@ -176,6 +177,29 @@ export default function CarteSuivi({
               </div>
             )
           })()}
+
+          {/* Oncologie : les cures, leurs doses calculées et signées. */}
+          {config.cures && (
+            <BlocCures faits={faits} mesures={mesures} patient={patient} patientId={patientId} aujourdhui={aujourdhui}
+              onSigner={async (donnees, nouvelles) => {
+                // Le poids (la taille, la créatinine) retapé pour la cure est
+                // une vraie mesure : il rejoint le dossier et ses courbes.
+                if (Object.keys(nouvelles).length > 0) {
+                  const ligne: Record<string, unknown> = { doctor_id: doctorId, patient_id: patientId, values: nouvelles }
+                  if (donnees.date !== aujourdhui) ligne.measured_at = `${donnees.date}T12:00:00Z`
+                  const { data, error } = await supabase.from('vital_signs').insert(ligne).select().single()
+                  if (error || !data) { alert('Le poids du jour n’a pas été enregistré : la cure n’a pas été signée. Vérifiez la connexion et réessayez.'); return false }
+                  onMesure(data as LigneVital)
+                }
+                return ajouterFait('cure', donnees as unknown as Record<string, unknown>, donnees.date)
+              }}
+              onAnnuler={async (id) => {
+                const { error } = await supabase.from('suivi_specialite')
+                  .update({ annule_le: new Date().toISOString() }).eq('id', id).eq('doctor_id', doctorId)
+                if (error) alert('L’annulation a échoué. Vérifiez la connexion et réessayez.')
+                await charger()
+              }} />
+          )}
 
           {/* Les scores publiés de la spécialité — ceux d'un suivi non activé
               (et jamais calculés) restent cachés. */}

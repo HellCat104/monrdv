@@ -398,7 +398,7 @@ patient « Hassan ESSAI Prostate » (68 ans) : PSA 3,4, Qmax 8,5, résidu 120 ; 
 avant le 10/12 → « RETRAIT DÉPASSÉ » en rouge (rgb 185,28,28) ; IPSS 15/35 ; consultation « Troubles
 urinaires (prostate) » et compte rendu avec la sonde en première ligne. Ben Ali remis en Dentiste.
 
-## Phase 9 — psychiatrie (14 déc. 2026, en local, NON POUSSÉE)
+## Phase 9 — psychiatrie (14 déc. 2026, VALIDÉE, EN LIGNE)
 
 Livré :
 - carte « Suivi — Psychiatrie » : poids et tension ; lithiémie, glycémie, triglycérides dès qu'ils sont
@@ -428,6 +428,56 @@ Tests : 9 tests psychiatrie (410 au total, tout passe) ; v129 rejouée sur PGlit
 carte essayée dans le navigateur (risque en rouge, alerte question 9 qui apparaît et disparaît pendant
 le calcul, téléphone 375 px).
 
+En production (14 déc.) : poussée 1f600d8 ; v129 passée (Success, 2840 octets identiques ; psychiatre et
+pédopsychiatre ouverts, psychologue et oncologue fermés). Essai réel sur Ben Ali passé temporairement en
+Psychiatre, patiente « Samira ESSAI Dépression » (41 ans) : traitement, risque modéré, PHQ-9 11/27 avec
+question 9 positive, compte rendu complet. Ben Ali remis en Dentiste.
+
+Défaut trouvé par cet essai, commun à toutes les branches : la tension sortait en deux lignes
+(« Tension systolique : 118 mmHg », « Tension diastolique : 74 mmHg »). Corrigé dans le socle
+(`ligneFraction`) : « Tension : 118/74 mmHg — précédente : 125/80 le 01/06/2026 ». Part avec la phase 10.
+
+## Phase 10 — oncologie (14 déc. 2026, en local, NON POUSSÉE)
+
+Livré :
+- carte « Suivi — Oncologie » : poids, neutrophiles (PNN), plaquettes, hémoglobine ; ACE, CA 15-3,
+  CA 125, CA 19-9 dès qu'ils sont mesurés ;
+- fiche « Diagnostic » (localisation, histologie, TNM, stade, date du diagnostic, RCP) en tête de la
+  consultation ; fiche facultative « Radiothérapie » (site, dose, dates) ;
+- ECOG (domaine public) ;
+- **cures de chimiothérapie** (décision d'Asmaa : calcul complet, validé et signé) :
+  - 16 protocoles usuels (AC, EC, FEC, paclitaxel, docétaxel, TC, trastuzumab, mFOLFOX6, FOLFIRI,
+    XELOX, capécitabine, carboplatine-paclitaxel, cisplatine-pémétrexed, carboplatine-étoposide,
+    cisplatine hebdomadaire, gemcitabine) + « Autre protocole » ; doses de RÉFÉRENCE, toutes
+    modifiables ligne par ligne ;
+  - surface de Mosteller, clairance de Cockcroft-Gault (créatinine en mg/L), carboplatine par Calvert
+    (DFG plafonné à 125 mL/min), doses en mg/m², mg/kg, AUC ou dose fixe, réduction de 10 à 50 %,
+    capécitabine arrondie au comprimé de 150 mg ;
+  - bilan pré-cure signalé EN ROUGE sans bloquer : PNN < 1 500, plaquettes < 100 000, NFS absente ou
+    de plus de 7 jours, créatinine absente ou de plus d'un mois avec un sel de platine, clairance
+    < 60 sous cisplatine, poids à ±10 % de la cure 1, surface > 2,2 m², cure avant la fin du cycle ;
+  - rien ne s'enregistre sans la case « J'ai vérifié… » puis « Valider et signer » ; une cure signée
+    ne se modifie pas, elle s'annule ; la suivante reprend protocole et réductions ;
+  - le poids (taille, créatinine) retapé pour la cure rejoint le dossier comme mesure du jour ;
+  - page imprimable « Prescription de chimiothérapie » (en-tête du cabinet, paramètres, doses, bilan
+    et alertes, mention de la signature datée et heurée ; « PRESCRIPTION ANNULÉE » si annulée) ;
+  - la dernière cure et ses doses en tête de la consultation ;
+- suivis : surveillance après traitement (marqueurs 3 mois, imagerie 6 mois), surveillance cardiaque
+  (FEVG 3 mois) ;
+- consultation : « Tolérance et toxicités » (grade CTCAE), « Décision » ; 6 trames (première
+  consultation, avant une cure, toxicité, surveillance, douleur et soins de support, annonce).
+
+Écarté : posologies imposées par le logiciel, plafonnement automatique de la surface, toxicités
+cotées à l'écran (texte libre dans la trame), radiothérapie dosimétrique.
+
+Migration **v130** : ouverture de la branche (« oncolog|cancérolog » ; hématologue, radiologue
+fermés). Aucune table modifiée.
+
+Tests : 15 tests oncologie, toutes les doses vérifiées à la main (426 au total, tout passe) ; v130
+rejouée sur PGlite (52/52) ; build OK ; calcul essayé dans le navigateur (mFOLFOX6 1,88 m² → 160 mg ;
+réduction 20 % et poids 71 kg → 125 mg ; XELOX capécitabine 1 950 mg par prise ; alertes PNN et
+créatinine ; cure 2 qui reprend la réduction et signale J0 ; annulation ; téléphone 375 px).
+
 ## Suivi
 
 - [x] Phase 0 — 14 déc. 2026
@@ -439,4 +489,5 @@ le calcul, téléphone 375 px).
 - [x] Phase 6 — ophtalmologie — validée, en ligne (14 déc. 2026)
 - [x] Phase 7 — ORL — validée, en ligne (14 déc. 2026)
 - [x] Phase 8 — urologie — validée, en ligne (14 déc. 2026)
-- [x] Phase 9 — psychiatrie, en local (14 déc. 2026) — en attente de validation
+- [x] Phase 9 — psychiatrie — validée, en ligne (14 déc. 2026)
+- [x] Phase 10 — oncologie, en local (14 déc. 2026) — en attente de validation
