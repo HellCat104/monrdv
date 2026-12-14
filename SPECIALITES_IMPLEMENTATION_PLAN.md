@@ -169,7 +169,7 @@ rendu — tout fonctionne. Défaut trouvé : une seule trame se pose à la fois,
 questions de l'ECG et de l'écho sont dans chaque trame ; la 6e trame devient « Bilan
 préopératoire ». Un test vérifie désormais que chaque trame a son motif. Ben Ali remis en Dentiste.
 
-## Phase 3 — gynécologie-obstétrique (14 déc. 2026, en local, NON POUSSÉE)
+## Phase 3 — gynécologie-obstétrique (14 déc. 2026, VALIDÉE, EN LIGNE)
 
 Livré :
 - carte « Suivi — Gynécologie » : poids + IMC, tension ; hémoglobine et hauteur utérine dès
@@ -204,9 +204,51 @@ Tests : 10 tests gynéco (347 au total, tout passe) ; v123 rejouée sur PGlite (
 carte essayée dans le navigateur avec données fictives (Fait, Sans objet, contraception dépassée,
 Grossesse terminée, téléphone 375 px).
 
+En production (14 déc.) : v123 passée et vérifiée ; poussée ca07396. Essai réel sur Ben Ali passé
+temporairement en Gynécologue, patiente « Salma ESSAI Grossesse » : DDR 15/06 → « 26 SA + 0 j ·
+terme prévu le 22/03/2027 », G2 P1, étapes passées non notées en rouge puis notées à leur vraie
+date, consultation « Grossesse — suivi » et compte rendu — tout fonctionne. Manque relevé : le
+compte rendu ne disait pas le terme. Corrigé en phase 4 (fiches « datantes » reprises en tête des
+constantes). Ben Ali remis en Dentiste.
+
+## Phase 4 — pneumologie (14 déc. 2026, en local, NON POUSSÉE)
+
+Livré :
+- carte « Suivi — Pneumologie » : VEMS (% de la théorique), VEMS/CVF, SpO₂, poids + IMC ; débit de
+  pointe et index d'apnées-hypopnées dès qu'ils sont mesurés ;
+- fiches « Tabagisme » (statut, paquets-années, autres expositions) et « Traitement inhalé » (fond,
+  secours, technique d'inhalation vérifiée : correcte / à revoir) ; fiches facultatives « Ventilation
+  (PPC) » et « Tuberculose en traitement » — un simple lien tant qu'elles ne servent pas ;
+- questionnaires : ACT (asthme), CAT et mMRC (BPCO), Epworth (apnée) — chacun n'apparaît qu'avec son
+  suivi activé (ou s'il a déjà servi) ;
+- suivis : asthme (ACT 3 mois, spirométrie 1 an), BPCO (CAT 3 mois, spirométrie et vaccin
+  antigrippal 1 an), apnée (Epworth et relevé d'observance PPC 1 an) ; « Calculer » ouvre le
+  questionnaire ; tuberculose : mois de traitement en cours et bacilloscopies de fin de 2e, 5e et 6e
+  mois placées depuis le début du traitement ;
+- consultation : rubrique « Explorations au cabinet » ; 6 trames (asthme, BPCO, toux chronique,
+  dyspnée, apnée du sommeil, tuberculose), chacune avec les questions de la spirométrie.
+
+**Licences à vérifier avant mise en service** : ACT (QualityMetric/GSK), CAT (GSK), Epworth (Johns,
+Mapi Research Trust). Le texte affiché suit la structure et le sens des versions françaises ; il
+devra être remplacé par la version validée fournie avec la licence. mMRC : libre.
+
+Ajouts au socle : scores rattachés à un suivi ; échéance « score » ; fiches facultatives ; plusieurs
+suivis non activés regroupés en une ligne « Activer un suivi » (vaut aussi pour la cardiologie) ;
+fiches « datantes » reprises dans la consultation (terme de grossesse, mois de tuberculose).
+
+Écarté : connexion au spiromètre et au polygraphe ; calcul des valeurs théoriques (le spiromètre les
+donne, et elles dépendent de l'origine ethnique).
+
+Migration **v124** : ouverture de la branche (« pneumo|phtisio »). Aucune table, aucune ligne modifiée.
+
+Tests : 10 tests pneumo (357 au total, tout passe) ; v124 rejouée sur PGlite (26/26) ; build OK ;
+carte essayée dans le navigateur (Calculer → ACT pré-rempli, tuberculose ajoutée, BPCO activée,
+téléphone 375 px).
+
 ## Suivi
 
 - [x] Phase 0 — 14 déc. 2026
 - [x] Phase 1 — socle + endocrinologie — validée, en ligne (14 déc. 2026)
 - [x] Phase 2 — cardiologie — validée, en ligne (14 déc. 2026)
-- [x] Phase 3 — gynécologie, en local (14 déc. 2026) — en attente de validation
+- [x] Phase 3 — gynécologie — validée, en ligne (14 déc. 2026)
+- [x] Phase 4 — pneumologie, en local (14 déc. 2026) — en attente de validation

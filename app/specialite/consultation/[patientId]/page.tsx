@@ -20,7 +20,7 @@ import { formatDateFr, formatDateShort, getNowInMaroc } from '@/lib/utils'
 import { format } from 'date-fns'
 import ConsultationStructuree from '@/components/consultation/ConsultationStructuree'
 import DossierDeConsultation, { type DonneesDossier } from '@/components/consultation/DossierDeConsultation'
-import { brancheSpecialite, avecIndicateursDeSpecialite, serie, arrondir, type Mesure } from '@/lib/specialites'
+import { brancheSpecialite, avecIndicateursDeSpecialite, serie, arrondir, ficheEnVigueur, resumeFiche, type Mesure, type FaitSuivi } from '@/lib/specialites'
 import { lireSansRetires } from '@/lib/motifs-dossier'
 
 /** D'où l'on vient. Une adresse du site, jamais une URL externe : un `back`
@@ -131,6 +131,26 @@ export default async function PageConsultationSpecialite({
   // en décembre. Daté s'il n'est pas d'aujourd'hui, avec l'écart à la valeur
   // précédente (un report, jamais une interprétation). Virgule décimale.
   const mesures = (cst.data ?? []) as unknown as Mesure[]
+  // Les fiches qui datent la consultation (« Grossesse en cours : 26 SA +
+  // 0 j · terme prévu le… », « Tuberculose : 3e mois ») ouvrent la rubrique
+  // des constantes, calculées au jour de la consultation. Lues à part : sans
+  // la table (v121), la consultation s'ouvre quand même.
+  const fichesDatees = branche.fiches.filter((f) => f.dansConsultation)
+  let lignesFiches: string[] = []
+  if (fichesDatees.length > 0) {
+    const { data: faitsFiches } = await supabase.from('suivi_specialite')
+      .select('id, type, fait_le, donnees, created_at, annule_le')
+      .eq('doctor_id', doctor.id).eq('patient_id', patient.id)
+      .in('type', fichesDatees.map((f) => `fiche:${f.cle}`))
+    const faits = (faitsFiches ?? []) as FaitSuivi[]
+    lignesFiches = fichesDatees
+      .map((f) => {
+        const r = resumeFiche(f, ficheEnVigueur(faits, f.cle).actuelle?.donnees, aujourdhui)
+        return r ? `${f.titre} : ${r}` : ''
+      })
+      .filter(Boolean)
+  }
+
   const lignes = avecIndicateursDeSpecialite(VITAL_DEFS, specialitesDu(doctor))
     .map((d) => {
       const dec = branche.indicateurs.find((i) => i.key === d.key)?.decimales ?? 1
@@ -227,7 +247,7 @@ export default async function PageConsultationSpecialite({
           patient={patient}
           appointmentId={aptId}
           existant={existant}
-          dossier={{ antecedents, allergies: (patient.allergies ?? '').trim(), mesures: lignes.join('\n') }}
+          dossier={{ antecedents, allergies: (patient.allergies ?? '').trim(), mesures: [...lignesFiches, ...lignes].join('\n') }}
           rubriques={branche.rubriques}
           trames={branche.trames}
           titre={`Consultation — ${branche.nom}`}

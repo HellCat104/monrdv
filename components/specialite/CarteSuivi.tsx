@@ -26,7 +26,7 @@ import { formatDateShort, getNowInMaroc } from '@/lib/utils'
 import {
   etatIndicateur, imc, serie, valeursSaisies, programmeActif, ficheEnVigueur,
   etatEcheances, phraseEcheance, resumeFiche, jourDe,
-  totalScore, scoreComplet, resultatsScore, reponsesDeDepart, dateAncre, etatJalons, phraseJalon,
+  totalScore, scoreComplet, resultatsScore, reponsesDeDepart, dateAncre, etatJalons, phraseJalon, scoreVisible,
   type ConfigSpecialite, type FaitSuivi, type Mesure, type IndicateurSuivi, type FicheSuivi,
   type ScoreSuivi, type ReponsesScore, type ContextePatient,
 } from '@/lib/specialites'
@@ -59,6 +59,10 @@ export default function CarteSuivi({
   const [indisponible, setIndisponible] = useState(false)
   const [courbe, setCourbe] = useState<string | null>(null)
   const [saisie, setSaisie] = useState(false)
+  /** Le score qu'un « Calculer » d'une échéance demande d'ouvrir. */
+  const [scoreDemande, setScoreDemande] = useState<string | null>(null)
+  /** Les fiches facultatives ouvertes à la main (« + Ventilation (PPC) »). */
+  const [fichesOuvertes, setFichesOuvertes] = useState<string[]>([])
   const aujourdhui = aujourdhuiMaroc()
 
   const charger = useCallback(async () => {
@@ -144,19 +148,60 @@ export default function CarteSuivi({
         </p>
       ) : (
         <>
-          {/* 2. Les fiches de traitement */}
-          {config.fiches.map((f) => (
+          {/* 2. Les fiches de traitement. Une fiche facultative vide ne prend
+              pas de ligne : elle se propose en lien, plus bas. */}
+          {config.fiches.filter((f) => !f.facultative || fichesOuvertes.includes(f.cle)
+            || resumeFiche(f, ficheEnVigueur(faits, f.cle).actuelle?.donnees, aujourdhui)).map((f) => (
             <BlocFiche key={f.cle} fiche={f} faits={faits} aujourdhui={aujourdhui}
+              ouverte={fichesOuvertes.includes(f.cle)}
+              onFermer={() => setFichesOuvertes((o) => o.filter((c) => c !== f.cle))}
               onEnregistrer={(donnees) => ajouterFait(`fiche:${f.cle}`, donnees)} />
           ))}
+          {(() => {
+            const proposees = config.fiches.filter((f) => f.facultative && !fichesOuvertes.includes(f.cle)
+              && !resumeFiche(f, ficheEnVigueur(faits, f.cle).actuelle?.donnees, aujourdhui))
+            if (proposees.length === 0) return null
+            return (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-gray-100 pt-3">
+                {proposees.map((f) => (
+                  <button key={f.cle} onClick={() => setFichesOuvertes((o) => [...o, f.cle])}
+                    className="text-xs text-primary-600 hover:underline flex items-center gap-0.5">
+                    <Plus className="h-3 w-3" /> {f.titre}
+                  </button>
+                ))}
+              </div>
+            )
+          })()}
 
-          {/* Les scores publiés de la spécialité */}
-          {(config.scores ?? []).map((s) => (
+          {/* Les scores publiés de la spécialité — ceux d'un suivi non activé
+              (et jamais calculés) restent cachés. */}
+          {(config.scores ?? []).filter((s) => scoreVisible(s, faits)).map((s) => (
             <BlocScore key={s.cle} score={s} faits={faits} contexte={contexte}
+              demande={scoreDemande === s.cle} onDemandeVue={() => setScoreDemande(null)}
               onEnregistrer={(reponses, total) => ajouterFait('score', { score: s.cle, total, reponses })} />
           ))}
 
           {/* 3. À faire */}
+          {(() => {
+            // Plusieurs suivis non activés : une seule ligne de boutons plutôt
+            // qu'autant de lignes « Activer ».
+            const inactifs = config.programmes.filter((p) => !p.ancre && !programmeActif(faits, p.cle))
+            if (inactifs.length < 2) return null
+            return (
+              <div className="border-t border-gray-100 pt-3">
+                <p className="text-[11px] font-medium text-gray-400 mb-1.5">Activer un suivi</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {inactifs.map((p) => (
+                    <button key={p.cle} title={p.aide}
+                      onClick={() => ajouterFait('programme', { programme: p.cle, actif: true })}
+                      className="text-xs rounded-full border border-primary-200 text-primary-700 px-2.5 py-1 hover:bg-primary-50 transition flex items-center gap-0.5">
+                      <Plus className="h-3 w-3" /> {p.nom}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )
+          })()}
           {config.programmes.map((p) => {
             // Un suivi ancré (grossesse) n'a pas d'activation : il existe tant
             // que sa fiche porte la date. Sans elle, rien — la fiche, au-dessus,
@@ -170,6 +215,7 @@ export default function CarteSuivi({
             }
             const actif = programmeActif(faits, p.cle)
             if (!actif) {
+              if (config.programmes.filter((x) => !x.ancre && !programmeActif(faits, x.cle)).length >= 2) return null
               return (
                 <div key={p.cle} className="flex items-center justify-between gap-3 border-t border-gray-100 pt-3">
                   <div className="min-w-0">
@@ -189,6 +235,7 @@ export default function CarteSuivi({
                 aujourdhui={aujourdhui}
                 onFait={(echeance, jour) => ajouterFait('examen', { echeance }, jour)}
                 onSaisir={() => setSaisie(true)}
+                onCalculer={(cle) => setScoreDemande(cle)}
                 onDesactiver={() => {
                   if (confirm(`Désactiver le « ${p.nom.toLowerCase()} » pour ce patient ? Les examens déjà notés sont conservés.`)) {
                     ajouterFait('programme', { programme: p.cle, actif: false })
@@ -347,11 +394,16 @@ function FormulaireMesure({ config, aujourdhui, onEnregistrer }: {
 
 // ── Une fiche de traitement ─────────────────────────────────────────────────
 
-function BlocFiche({ fiche, faits, aujourdhui, onEnregistrer }: {
+function BlocFiche({ fiche, faits, aujourdhui, onEnregistrer, ouverte = false, onFermer }: {
   fiche: FicheSuivi; faits: FaitSuivi[]; aujourdhui: string; onEnregistrer: (d: Record<string, unknown>) => Promise<boolean>
+  /** Ouverte en édition dès l'affichage (fiche facultative qu'on ajoute). */
+  ouverte?: boolean
+  onFermer?: () => void
 }) {
   const { actuelle, anciennes } = ficheEnVigueur(faits, fiche.cle)
-  const [edition, setEdition] = useState(false)
+  const [edition, setEditionBrute] = useState(ouverte)
+  // Fermer une fiche facultative ajoutée à la main la rend à son lien.
+  const setEdition = (v: boolean) => { setEditionBrute(v); if (!v) onFermer?.() }
   const [brouillon, setBrouillon] = useState<Record<string, string>>({})
   const [enCours, setEnCours] = useState(false)
   const resume = resumeFiche(fiche, actuelle?.donnees, aujourdhui)
@@ -470,14 +522,24 @@ function BlocFiche({ fiche, faits, aujourdhui, onEnregistrer }: {
 // repart des réponses précédentes, corrigées par ce que le dossier sait
 // aujourd'hui.
 
-function BlocScore({ score, faits, contexte, onEnregistrer }: {
+function BlocScore({ score, faits, contexte, onEnregistrer, demande = false, onDemandeVue }: {
   score: ScoreSuivi; faits: FaitSuivi[]; contexte: ContextePatient
   onEnregistrer: (reponses: ReponsesScore, total: number) => Promise<boolean>
+  /** « Calculer » cliqué dans « À faire » : s'ouvrir. */
+  demande?: boolean
+  onDemandeVue?: () => void
 }) {
   const resultats = resultatsScore(faits, score.cle)
   const dernier = resultats[0]
   const [edition, setEdition] = useState(false)
   const [reponses, setReponses] = useState<ReponsesScore>({})
+  const ouvrirCalcul = () => { setReponses(reponsesDeDepart(score, faits, contexte)); setEdition(true) }
+  useEffect(() => {
+    if (!demande) return
+    ouvrirCalcul()
+    onDemandeVue?.()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [demande])
   const [enCours, setEnCours] = useState(false)
   const total = totalScore(score, reponses)
   const complet = scoreComplet(score, reponses)
@@ -503,7 +565,7 @@ function BlocScore({ score, faits, contexte, onEnregistrer }: {
           )}
         </div>
         {!edition && (
-          <button onClick={() => { setReponses(reponsesDeDepart(score, faits, contexte)); setEdition(true) }}
+          <button onClick={ouvrirCalcul}
             className="shrink-0 text-xs text-primary-600 hover:underline">
             {dernier ? 'Recalculer' : 'Calculer'}
           </button>
@@ -519,7 +581,8 @@ function BlocScore({ score, faits, contexte, onEnregistrer }: {
                   <button key={i} type="button"
                     onClick={() => setReponses((r) => ({ ...r, [it.cle]: String(i) }))}
                     className={`text-xs rounded-full border px-2.5 py-1 transition ${reponses[it.cle] === String(i) ? 'bg-primary-500 border-primary-500 text-white' : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'}`}>
-                    {o.label} <span className="opacity-70">+{o.points}</span>
+                    {/* « 3 » n'a pas besoin de « +3 » (échelles 0–5 du CAT). */}
+                    {o.label}{o.label !== String(o.points) && <span className="opacity-70"> +{o.points}</span>}
                   </button>
                 ))}
               </div>
@@ -630,12 +693,13 @@ function Etapes({ nom, etats, aujourdhui, onNoter }: {
 
 // ── À faire ─────────────────────────────────────────────────────────────────
 
-function AFaire({ nom, etats, aujourdhui, onFait, onSaisir, onDesactiver }: {
+function AFaire({ nom, etats, aujourdhui, onFait, onSaisir, onCalculer, onDesactiver }: {
   nom: string
   etats: ReturnType<typeof etatEcheances>
   aujourdhui: string
   onFait: (echeance: string, jour: string) => Promise<boolean>
   onSaisir: () => void
+  onCalculer: (score: string) => void
   onDesactiver: () => void
 }) {
   const [voirAJour, setVoirAJour] = useState(false)
@@ -668,7 +732,9 @@ function AFaire({ nom, etats, aujourdhui, onFait, onSaisir, onDesactiver }: {
               </span>
             </span>
             <span className="shrink-0">
-              {e.echeance.source === 'mesure' ? (
+              {e.echeance.source === 'score' && e.echeance.score ? (
+                <button onClick={() => onCalculer(e.echeance.score!)} className="text-[11px] text-primary-600 hover:underline">Calculer</button>
+              ) : e.echeance.source === 'mesure' ? (
                 <button onClick={onSaisir} className="text-[11px] text-primary-600 hover:underline">Saisir le résultat</button>
               ) : datant === e.echeance.cle ? (
                 <span className="inline-flex items-center gap-1">

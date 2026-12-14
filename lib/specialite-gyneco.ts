@@ -68,6 +68,7 @@ export const GYNECO: ConfigSpecialite = {
       cle: 'grossesse',
       titre: 'Grossesse en cours',
       libelleArret: 'Grossesse terminée',
+      dansConsultation: true,
       champs: [
         { cle: 'ddr', label: 'DDR', date: true, aide: 'Ou la DDR corrigée par l’échographie du 1er trimestre' },
         { cle: 'type', label: 'Grossesse', choix: ['Unique', 'Gémellaire'] },

@@ -19,7 +19,7 @@ test('la branche dermatologie est développée (Cabinet complet possible), les a
   assert.equal(brancheDeveloppee(['Psychologue', 'Dermatologue']), true)
   // Inchangé pour les autres branches.
   for (const s of ['Médecin généraliste', 'Pédiatre', 'Dentiste', 'Gastro-entérologue']) assert.equal(brancheDeveloppee([s]), true, s)
-  for (const s of ['Pneumologue', 'Psychologue', 'Chirurgien général', 'Médecin esthétique']) assert.equal(brancheDeveloppee([s]), false, s)
+  for (const s of ['Urologue', 'Psychologue', 'Chirurgien général', 'Médecin esthétique']) assert.equal(brancheDeveloppee([s]), false, s)
   // Le piège du tableau vide (v83) : la spécialité unique sert de repli.
   assert.equal(brancheDeveloppee(specialitesDu({ specialty: 'Dermatologue', specialties: [] })), true)
 })

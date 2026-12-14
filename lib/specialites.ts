@@ -34,6 +34,7 @@ import type { RubriqueConsultation, TrameConsultation } from '@/lib/gastro'
 import { ENDOCRINO } from '@/lib/specialite-endocrino'
 import { CARDIO } from '@/lib/specialite-cardio'
 import { GYNECO } from '@/lib/specialite-gyneco'
+import { PNEUMO } from '@/lib/specialite-pneumo'
 
 export type CleBranche =
   | 'endocrino' | 'cardio' | 'gyneco' | 'pneumo' | 'rhumato'
@@ -56,9 +57,11 @@ export interface EcheanceSuivi {
   mois: number
   /** 'mesure' : une valeur de l'indicateur suffit (une HbA1c saisie vaut
    *  « HbA1c faite ») ; 'examen' : le médecin coche « fait le ». */
-  source: 'mesure' | 'examen'
+  source: 'mesure' | 'examen' | 'score'
   /** Pour 'mesure' : la clé de la constante. */
   indicateur?: string
+  /** Pour 'score' : la clé du score (un ACT tous les 3 mois). */
+  score?: string
 }
 
 /** Un suivi qu'on ACTIVE pour un patient (« suivi du diabète »). Sans
@@ -116,6 +119,14 @@ export interface FicheSuivi {
   resumer?: (donnees: Record<string, unknown>, aujourdhui: string) => string
   /** Le libellé du bouton qui clôt la fiche (« Arrêté » par défaut). */
   libelleArret?: string
+  /** Fiche qui ne concerne qu'une partie des patients (PPC, tuberculose) :
+   *  vide, elle n'occupe pas une ligne « Rien en cours » — elle se propose
+   *  en un lien « + Ventilation (PPC) » sous les autres. */
+  facultative?: boolean
+  /** Son résumé ouvre la rubrique « Constantes et résultats » d'une
+   *  nouvelle consultation (le terme d'une grossesse, le mois d'un
+   *  traitement antituberculeux) — et donc le compte rendu. */
+  dansConsultation?: boolean
 }
 
 export interface ConfigSpecialite {
@@ -312,7 +323,9 @@ export function etatEcheances(
     .map((e): EtatEcheance => {
       const jours = e.source === 'mesure' && e.indicateur
         ? serie(mesures, e.indicateur).map((p) => p.jour)
-        : examens.filter((f) => f.donnees?.echeance === e.cle).map((f) => f.fait_le)
+        : e.source === 'score' && e.score
+          ? resultatsScore(faits, e.score).map((r) => r.fait.fait_le)
+          : examens.filter((f) => f.donnees?.echeance === e.cle).map((f) => f.fait_le)
       // Un examen « fait » dans le futur est une erreur de saisie : il ne
       // doit pas faire passer l'échéance pour respectée.
       const passes = jours.filter((j) => j <= aujourdhui).sort()
@@ -449,6 +462,9 @@ export interface ScoreSuivi {
   reference: string
   /** La lecture du total selon les seuils publiés. */
   lecture: (total: number, contexte: ContextePatient) => string
+  /** Le suivi auquel ce score appartient (l'ACT → « asthme ») : affiché
+   *  seulement si ce suivi est activé, ou si le score a déjà été calculé. */
+  programme?: string
   /** Pré-remplit ce que le dossier sait déjà (l'âge, le sexe). Le médecin
    *  peut toujours corriger. */
   preremplir?: (contexte: ContextePatient) => Record<string, string>
@@ -475,6 +491,13 @@ export function totalScore(score: ScoreSuivi, reponses: ReponsesScore): number {
  *  cochée est une réponse : « absent ».) */
 export function scoreComplet(score: ScoreSuivi, reponses: ReponsesScore): boolean {
   return score.items.every((it) => !it.options || (reponses[it.cle] != null && reponses[it.cle] !== '' && !!it.options[Number(reponses[it.cle])]))
+}
+
+/** Un score s'affiche-t-il ? Sans suivi de rattachement, toujours ; sinon,
+ *  si ce suivi est activé ou si le score a déjà été calculé (un ACT fait
+ *  avant la désactivation du suivi reste lisible). */
+export function scoreVisible(score: ScoreSuivi, faits: FaitSuivi[]): boolean {
+  return !score.programme || programmeActif(faits, score.programme) || resultatsScore(faits, score.cle).length > 0
 }
 
 /** Les réponses de départ d'un (re)calcul : celles du dernier calcul, puis ce
@@ -504,7 +527,7 @@ export function resultatsScore(faits: FaitSuivi[], cle: string): { fait: FaitSui
  *
  *  Doit rester synchronisée avec brancheDeveloppee() (lib/plan.ts) et la
  *  fonction SQL branche_developpee (v121 et suivantes). */
-export const BRANCHES_SPECIALITE: ConfigSpecialite[] = [ENDOCRINO, CARDIO, GYNECO]
+export const BRANCHES_SPECIALITE: ConfigSpecialite[] = [ENDOCRINO, CARDIO, GYNECO, PNEUMO]
 
 /** La branche de spécialité d'un médecin, s'il en a une. Un médecin à deux
  *  spécialités prend la première reconnue dans l'ordre de ses libellés. */

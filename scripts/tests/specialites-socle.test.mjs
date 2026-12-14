@@ -128,9 +128,9 @@ test('branche : l’endocrinologue est reconnu, et seulement lui', () => {
     assert.equal(brancheSpecialite([s]), null, String(s))
   }
   // Les branches pas encore ouvertes restent fermées.
-  for (const s of ['Pneumologue', 'Urologue', 'Oncologue', 'Psychiatre', 'Psychologue', 'Rhumatologue', 'Ophtalmologue', 'ORL']) assert.equal(brancheDeveloppee([s]), false, s)
+  for (const s of ['Urologue', 'Oncologue', 'Psychiatre', 'Psychologue', 'Rhumatologue', 'Ophtalmologue', 'ORL']) assert.equal(brancheDeveloppee([s]), false, s)
   assert.equal(brancheSpecialite(specialitesDu({ specialty: 'Endocrinologue', specialties: [] }))?.cle, 'endocrino')
-  assert.deepEqual(BRANCHES_SPECIALITE.map((b) => b.cle), ['endocrino', 'cardio', 'gyneco'])
+  assert.deepEqual(BRANCHES_SPECIALITE.map((b) => b.cle), ['endocrino', 'cardio', 'gyneco', 'pneumo'])
 })
 
 test('catalogue de constantes : les chiffres de la spécialité s’ajoutent, sans doublon, et seulement chez elle', () => {
@@ -149,6 +149,7 @@ for (const CONF of BRANCHES_SPECIALITE) test(`configuration ${CONF.nom} : cohér
   for (const k of [...ENDOCRINO.carte, ...(ENDOCRINO.carteSiMesure ?? [])]) assert.ok(cles.has(k), `carte : ${k}`)
   for (const p of ENDOCRINO.programmes) for (const e of p.echeances) {
     if (e.source === 'mesure') assert.ok(e.indicateur && cles.has(e.indicateur), `échéance ${e.cle}`)
+    if (e.source === 'score') assert.ok((ENDOCRINO.scores ?? []).some((sc) => sc.cle === e.score), `échéance ${e.cle} : score ${e.score} absent`)
     assert.ok(e.mois > 0)
   }
   assert.ok(ENDOCRINO.carte.length <= 4, 'quatre chiffres au plus : la carte doit se lire d’un coup d’œil')
@@ -166,8 +167,9 @@ for (const CONF of BRANCHES_SPECIALITE) test(`configuration ${CONF.nom} : cohér
   // chacune doit se suffire, avec son motif.
   for (const t of ENDOCRINO.trames) assert.ok(t.champs.motif, `trame ${t.cle} : un motif`)
   for (const f of ENDOCRINO.fiches) for (const c of f.champs) assert.ok(!(c.ouiNon && c.choix), `fiche ${f.cle}.${c.cle} : case OU choix`)
-  // Un score : clés uniques, maximum exact.
+  // Un score : clés uniques, maximum exact, rattaché à un suivi qui existe.
   for (const sc of ENDOCRINO.scores ?? []) {
+    if (sc.programme) assert.ok(ENDOCRINO.programmes.some((p) => p.cle === sc.programme), `${sc.cle} : suivi ${sc.programme}`)
     assert.equal(new Set(sc.items.map((i) => i.cle)).size, sc.items.length, sc.cle)
     const max = sc.items.reduce((t, i) => t + (i.options ? Math.max(...i.options.map((o) => o.points)) : (i.points ?? 1)), 0)
     assert.equal(max, sc.max, `${sc.cle} : maximum`)
