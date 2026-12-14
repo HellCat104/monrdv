@@ -252,7 +252,7 @@ bacilloscopie de fin de 2e mois signalée), mesures (VEMS 72 %, IMC 24,8), consu
 dont les constantes s'ouvrent sur la ligne de tuberculose, compte rendu « Pneumologue » conforme.
 Ben Ali remis en Dentiste.
 
-## Phase 5 — rhumatologie (14 déc. 2026, en local, NON POUSSÉE)
+## Phase 5 — rhumatologie (14 déc. 2026, VALIDÉE, EN LIGNE)
 
 Livré :
 - carte « Suivi — Rhumatologie » : CRP, VS, douleur (EVA), poids + IMC ; uricémie, T-scores et
@@ -282,6 +282,43 @@ les seuils EULAR à la décimale ; v125 rejouée sur PGlite (29/29) ; build OK ;
 navigateur. Défauts trouvés et corrigés à l'essai : deux clics rapides sur le schéma ne comptaient
 qu'une articulation ; le choix VS/CRP affichait « +0 ».
 
+En production (14 déc.) : v125 passée (Success, 2576 octets identiques) ; poussée c13a9fe. Essai réel
+sur Ben Ali passé temporairement en Rhumatologue, patiente « Nadia ESSAI Polyarthrite » : mesures,
+traitement de fond « depuis le 03/02/2026 (10 mois) », suivi de la polyarthrite activé, DAS28 avec la
+VS du dossier pré-remplie, 4 douloureuses + 2 gonflées → 4,71 (contrôlé à la main), consultation
+« Polyarthrite — suivi » et compte rendu « Rhumatologue ». Manques relevés : le DAS28 n'était pas
+dans le compte rendu ; « Douleur : 6 /10 » au lieu de « 6/10 ». Corrigés en phase 6.
+Ben Ali remis en Dentiste.
+
+## Phase 6 — ophtalmologie (14 déc. 2026, en local, NON POUSSÉE)
+
+Livré :
+- carte « Suivi — Ophtalmologie », tout ŒIL PAR ŒIL sur une même tuile : « Acuité visuelle corrigée
+  OD 9/10 · OG 8/10 », « Pression intra-oculaire OD 16 · OG 17 mmHg » ; excavation papillaire (C/D) et
+  pachymétrie dès qu'elles sont mesurées ; courbe à deux traits (OD bleu, OG gris) ;
+- fiches « Correction optique » (OD, OG, addition, lunettes ou lentilles), « Traitement en cours »
+  (collyres, PIO cible — facultative), « Cataracte opérée » (œil, date, implant → « OD opéré le
+  01/12/2026 (J13) » — facultative) ; les trois reprises en tête de la consultation ;
+- suivis : glaucome (PIO 4 mois, champ visuel et OCT 1 an), rétinopathie diabétique (fond d'œil 1 an),
+  DMLA (acuité et OCT maculaire 2 mois), enfant (acuité 6 mois, cycloplégie 1 an) ; après cataracte :
+  contrôles du lendemain (J1–J2), de la première semaine (J6–J10), du premier mois avec prescription
+  des lunettes (J28–J45), placés d'eux-mêmes depuis la date d'opération ;
+- consultation : rubrique « Examen ophtalmologique » et « Examens au cabinet » ; 6 trames (baisse de
+  vision, contrôle de la vue adulte ou enfant, œil rouge, glaucome, rétinopathie diabétique,
+  cataracte avant/après), chacune avec l'examen « (OD / OG) : » ligne par ligne.
+
+Ajouts au socle : tuiles « couple de côtés » (OD/OG), unités « /10 » collées au chiffre, étapes
+comptées en jours ; dans toutes les spécialités, le dernier résultat de chaque score est repris dans
+la consultation (« DAS28 : 4,71 — Activité modérée », daté s'il n'est pas du jour).
+
+Écarté : connexion aux appareils (réfractomètre, OCT, champ visuel), images, schéma du fond d'œil.
+
+Migration **v126** : ouverture de la branche (« ophtalm » ; orthoptiste et opticien restent fermés).
+
+Tests : 9 tests ophtalmo + 2 de reprise dans la consultation (381 au total, tout passe) ; v126 rejouée
+sur PGlite (32/32) ; build OK ; carte essayée dans le navigateur (courbe à deux yeux, téléphone 375 px
+— « OG 8/10 » qui se coupait en deux lignes, corrigé).
+
 ## Suivi
 
 - [x] Phase 0 — 14 déc. 2026
@@ -289,4 +326,5 @@ qu'une articulation ; le choix VS/CRP affichait « +0 ».
 - [x] Phase 2 — cardiologie — validée, en ligne (14 déc. 2026)
 - [x] Phase 3 — gynécologie — validée, en ligne (14 déc. 2026)
 - [x] Phase 4 — pneumologie — validée, en ligne (14 déc. 2026)
-- [x] Phase 5 — rhumatologie, en local (14 déc. 2026) — en attente de validation
+- [x] Phase 5 — rhumatologie — validée, en ligne (14 déc. 2026)
+- [x] Phase 6 — ophtalmologie, en local (14 déc. 2026) — en attente de validation

@@ -107,3 +107,29 @@ test('fiches : traitement de fond et corticothérapie datés en mois', () => {
     'Prednisone 5 mg/j · depuis le 01/12/2026')
   assert.equal(fiche('cortico').facultative, true)
 })
+
+test('consultation : traitement de fond puis dernier DAS28, daté s’il n’est pas du jour', async () => {
+  const { lignesConsultation, avecUnite } = await import('./specialites.js')
+  const faits = [
+    fait('f', 'fiche:fond', '2026-03-01', { molecule: 'Méthotrexate 15 mg/sem', debut: '2026-02-03' }),
+    fait('a', 'score', '2026-08-01', { score: 'das28', total: 4.55, reponses: {} }),
+    fait('b', 'score', '2026-12-14', { score: 'das28', total: 4.7, reponses: {} }),
+  ]
+  assert.deepEqual(lignesConsultation(RHUMATO, faits, '2026-12-14', {}), [
+    'Traitement de fond : Méthotrexate 15 mg/sem · depuis le 03/02/2026 (10 mois)',
+    'DAS28 : 4,70 — Activité modérée (3,2 à 5,1).',
+  ])
+  assert.deepEqual(lignesConsultation(RHUMATO, faits.slice(0, 2), '2026-12-14', {})[1],
+    'DAS28 : 4,55 (le 01/08/2026) — Activité modérée (3,2 à 5,1).')
+  assert.deepEqual(lignesConsultation(RHUMATO, [], '2026-12-14', {}), [])
+  assert.equal(avecUnite('6', '/10'), '6/10')
+  assert.equal(avecUnite('12,4', 'mg/L'), '12,4 mg/L')
+  assert.equal(avecUnite('0,4', ''), '0,4')
+})
+
+test('consultation : un score à points garde son « / max »', async () => {
+  const { lignesConsultation } = await import('./specialites.js')
+  const { PNEUMO } = await import('./specialite-pneumo.js')
+  const faits = [fait('a', 'score', '2026-12-14', { score: 'act', total: 17, reponses: {} })]
+  assert.deepEqual(lignesConsultation(PNEUMO, faits, '2026-12-14', {}), ['ACT : 17 / 25 — Asthme insuffisamment contrôlé (16 à 19).'])
+})

@@ -16,11 +16,11 @@ import { notFound, redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { canAccess } from '@/lib/plan'
 import { VITAL_DEFS, specialitesDu, RECALL_OUVERTS } from '@/types'
-import { formatDateFr, formatDateShort, getNowInMaroc } from '@/lib/utils'
+import { formatDateFr, formatDateShort, getNowInMaroc, ageFromBirthDate } from '@/lib/utils'
 import { format } from 'date-fns'
 import ConsultationStructuree from '@/components/consultation/ConsultationStructuree'
 import DossierDeConsultation, { type DonneesDossier } from '@/components/consultation/DossierDeConsultation'
-import { brancheSpecialite, avecIndicateursDeSpecialite, serie, arrondir, ficheEnVigueur, resumeFiche, type Mesure, type FaitSuivi } from '@/lib/specialites'
+import { brancheSpecialite, avecIndicateursDeSpecialite, serie, arrondir, lignesConsultation, avecUnite, type Mesure, type FaitSuivi } from '@/lib/specialites'
 import { lireSansRetires } from '@/lib/motifs-dossier'
 
 /** D'où l'on vient. Une adresse du site, jamais une URL externe : un `back`
@@ -131,24 +131,20 @@ export default async function PageConsultationSpecialite({
   // en décembre. Daté s'il n'est pas d'aujourd'hui, avec l'écart à la valeur
   // précédente (un report, jamais une interprétation). Virgule décimale.
   const mesures = (cst.data ?? []) as unknown as Mesure[]
-  // Les fiches qui datent la consultation (« Grossesse en cours : 26 SA +
-  // 0 j · terme prévu le… », « Tuberculose : 3e mois ») ouvrent la rubrique
-  // des constantes, calculées au jour de la consultation. Lues à part : sans
-  // la table (v121), la consultation s'ouvre quand même.
-  const fichesDatees = branche.fiches.filter((f) => f.dansConsultation)
+  // Ce que la spécialité ajoute en tête des constantes : les fiches qui
+  // datent la consultation (« Grossesse en cours : 26 SA + 0 j… », « Traitement
+  // de fond : … depuis 10 mois ») et le dernier résultat de chaque score
+  // (« DAS28 : 4,71 — Activité modérée »). Lu à part : sans la table (v121),
+  // la consultation s'ouvre quand même.
+  const typesSuivi = [...branche.fiches.filter((f) => f.dansConsultation).map((f) => `fiche:${f.cle}`), ...((branche.scores ?? []).length ? ['score'] : [])]
   let lignesFiches: string[] = []
-  if (fichesDatees.length > 0) {
-    const { data: faitsFiches } = await supabase.from('suivi_specialite')
+  if (typesSuivi.length > 0) {
+    const { data: faitsSuivi } = await supabase.from('suivi_specialite')
       .select('id, type, fait_le, donnees, created_at, annule_le')
       .eq('doctor_id', doctor.id).eq('patient_id', patient.id)
-      .in('type', fichesDatees.map((f) => `fiche:${f.cle}`))
-    const faits = (faitsFiches ?? []) as FaitSuivi[]
-    lignesFiches = fichesDatees
-      .map((f) => {
-        const r = resumeFiche(f, ficheEnVigueur(faits, f.cle).actuelle?.donnees, aujourdhui)
-        return r ? `${f.titre} : ${r}` : ''
-      })
-      .filter(Boolean)
+      .in('type', typesSuivi)
+    lignesFiches = lignesConsultation(branche, (faitsSuivi ?? []) as FaitSuivi[], aujourdhui,
+      { age: ageFromBirthDate(patient.birth_date) ?? patient.age ?? null, sexe: patient.sex ?? null })
   }
 
   const lignes = avecIndicateursDeSpecialite(VITAL_DEFS, specialitesDu(doctor))
@@ -158,7 +154,7 @@ export default async function PageConsultationSpecialite({
       const der = s[s.length - 1]
       if (!der) return null
       const fr = (v: number) => v.toLocaleString('fr-FR', { maximumFractionDigits: dec })
-      let ligne = `${d.label} : ${fr(der.valeur)}${d.unit ? ` ${d.unit}` : ''}`
+      let ligne = `${d.label} : ${avecUnite(fr(der.valeur), d.unit)}`
       if (der.jour !== aujourdhui) ligne += ` (le ${formatDateShort(der.jour)})`
       const pre = s[s.length - 2]
       if (pre) {

@@ -19,7 +19,7 @@
 // Aucune couleur sur un chiffre : une HbA1c qui monte n'est pas rouge. La
 // flèche dit le sens, le médecin juge. Le rouge est réservé à ce qui est
 // objectivement en retard — une date dépassée.
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { tableAbsente } from '@/lib/migrations'
 import { formatDateShort, getNowInMaroc } from '@/lib/utils'
@@ -262,17 +262,27 @@ function TuileChiffre({ ind, config, mesures, active, onClick }: {
   const e = etatIndicateur(mesures, ind.key, ind.decimales ?? 1)
   const couple = ind.avec ? config.indicateurs.find((i) => i.key === ind.avec) : null
   const eCouple = couple ? etatIndicateur(mesures, couple.key, couple.decimales ?? 0) : null
+  const cotes = couple ? ind.cotes : undefined
+  // « 8/10 » : une unité qui commence par « / » se colle au chiffre.
+  const colle = ind.unit?.startsWith('/') ? ind.unit : ''
   // La tension se lit en couple, et la diastolique doit dater du même jour.
-  const valeur = e.derniere == null ? null
-    : couple && eCouple?.derniere != null && eCouple.jour === e.jour
-      ? `${nombre(e.derniere, 0)}/${nombre(eCouple.derniere, 0)}`
-      : nombre(e.derniere, ind.decimales ?? 1)
-  const titre = couple ? 'Tension' : ind.label
+  // Deux yeux se lisent côte à côte, chacun avec sa dernière valeur.
+  const valeur = cotes
+    ? (e.derniere == null && eCouple?.derniere == null ? null
+      : `${cotes[0]} ${e.derniere != null ? nombre(e.derniere, ind.decimales ?? 1) + colle : '—'} · ${cotes[1]} ${eCouple?.derniere != null ? nombre(eCouple.derniere, couple!.decimales ?? 1) + colle : '—'}`)
+    : e.derniere == null ? null
+      : couple && eCouple?.derniere != null && eCouple.jour === e.jour
+        ? `${nombre(e.derniere, 0)}/${nombre(eCouple.derniere, 0)}`
+        : nombre(e.derniere, ind.decimales ?? 1)
+  const titre = couple ? (ind.titreCouple ?? 'Tension') : ind.label
+  // Le jour affiché : le plus récent des deux côtés, l'autre précisé s'il diffère.
+  const jours = cotes ? [e.jour, eCouple?.jour].filter((j): j is string => !!j).sort() : []
+  const jourAffiche = cotes ? jours[jours.length - 1] : e.jour
   const indiceMasse = ind.key === 'weight' ? imc(mesures) : null
   const Fleche = e.sens === 'hausse' ? ArrowUp : e.sens === 'baisse' ? ArrowDown : Minus
 
   return (
-    <button onClick={onClick} disabled={e.nombre === 0}
+    <button onClick={onClick} disabled={e.nombre === 0 && !(cotes && eCouple && eCouple.nombre > 0)}
       className={`text-left rounded-lg border px-3 py-2 transition ${active ? 'border-primary-300 bg-primary-50' : 'border-gray-100 bg-gray-50 hover:border-gray-200'} disabled:cursor-default`}>
       <p className="text-[11px] text-gray-500">{titre}</p>
       {valeur == null ? (
@@ -280,11 +290,19 @@ function TuileChiffre({ ind, config, mesures, active, onClick }: {
       ) : (
         <>
           <p className="text-lg font-semibold text-gray-900 leading-tight">
-            {valeur} <span className="text-xs font-normal text-gray-500">{ind.unit}</span>
+            {/* Deux yeux : chaque côté reste sur sa ligne (« OG 8/10 » ne se coupe pas). */}
+            {cotes
+              ? valeur.split(' · ').map((v, i) => <Fragment key={i}>{i > 0 && ' · '}<span className="whitespace-nowrap">{v}</span></Fragment>)
+              : colle ? `${valeur}${colle}` : valeur}
+            {!colle && <> <span className="text-xs font-normal text-gray-500">{ind.unit}</span></>}
           </p>
           <p className="text-[11px] text-gray-500 flex items-center gap-1 flex-wrap">
-            <span>le {formatDateShort(e.jour!)}</span>
-            {e.ecart != null && (
+            <span>le {formatDateShort(jourAffiche!)}</span>
+            {cotes && jours.length === 2 && jours[0] !== jours[1] && (
+              <span>({e.jour === jours[0] ? cotes[0] : cotes[1]} le {formatDateShort(jours[0])})</span>
+            )}
+            {/* Une flèche pour deux yeux ne dirait pas lequel a bougé : la courbe le montre. */}
+            {!cotes && e.ecart != null && (
               <span className="inline-flex items-center gap-0.5 text-gray-600" title={`Précédente : ${nombre(e.precedente!, ind.decimales ?? 1)} ${ind.unit}`}>
                 <Fleche className="h-3 w-3" />
                 {/* La flèche porte le sens : le chiffre est l'écart, sans signe. */}
@@ -308,7 +326,7 @@ function CourbeIndicateur({ ind, config, mesures }: { ind: IndicateurSuivi; conf
   const couple = ind.avec ? config.indicateurs.find((i) => i.key === ind.avec) : null
   const s1 = serie(mesures, ind.key)
   const s2 = couple ? serie(mesures, couple.key) : []
-  if (s1.length < 2) {
+  if (s1.length + s2.length < 2 || (!couple && s1.length < 2)) {
     return <p className="text-[11px] text-gray-400 italic">Une seule valeur pour l’instant : la courbe apparaîtra à la deuxième.</p>
   }
   const L = 600, H = 150, G = 36, D = 12, Hh = 14, B = 22
@@ -325,7 +343,10 @@ function CourbeIndicateur({ ind, config, mesures }: { ind: IndicateurSuivi; conf
 
   return (
     <div className="rounded-lg border border-gray-100 p-2">
-      <p className="text-[11px] text-gray-500 px-1">{couple ? 'Tension artérielle' : ind.label}{ind.unit ? ` (${ind.unit})` : ''} — {s1.length} valeurs</p>
+      <p className="text-[11px] text-gray-500 px-1">
+        {couple ? (ind.titreCouple ?? 'Tension artérielle') : ind.label}{ind.unit ? ` (${ind.unit})` : ''} — {s1.length} valeurs
+        {ind.cotes && <> · <span className="text-primary-600">{ind.cotes[0]}</span> / <span className="text-gray-400">{ind.cotes[1]}</span></>}
+      </p>
       <svg viewBox={`0 0 ${L} ${H}`} className="w-full h-auto" role="img" aria-label={`Évolution : ${ind.label}`}>
         {[v0 + marge, v1 - marge].map((v, i) => (
           <g key={i}>
@@ -343,8 +364,8 @@ function CourbeIndicateur({ ind, config, mesures }: { ind: IndicateurSuivi; conf
             ))}
           </g>
         ))}
-        <text x={G} y={H - 6} fontSize="10" fill="#94a3b8">{formatDateShort(s1[0].jour)}</text>
-        <text x={L - D} y={H - 6} fontSize="10" textAnchor="end" fill="#94a3b8">{formatDateShort(s1[s1.length - 1].jour)}</text>
+        <text x={G} y={H - 6} fontSize="10" fill="#94a3b8">{formatDateShort(new Date(t0).toISOString().slice(0, 10))}</text>
+        <text x={L - D} y={H - 6} fontSize="10" textAnchor="end" fill="#94a3b8">{formatDateShort(new Date(t1).toISOString().slice(0, 10))}</text>
       </svg>
     </div>
   )

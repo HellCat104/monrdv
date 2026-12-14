@@ -36,6 +36,7 @@ import { CARDIO } from '@/lib/specialite-cardio'
 import { GYNECO } from '@/lib/specialite-gyneco'
 import { PNEUMO } from '@/lib/specialite-pneumo'
 import { RHUMATO } from '@/lib/specialite-rhumato'
+import { OPHTALMO } from '@/lib/specialite-ophtalmo'
 
 export type CleBranche =
   | 'endocrino' | 'cardio' | 'gyneco' | 'pneumo' | 'rhumato'
@@ -44,8 +45,14 @@ export type CleBranche =
 /** Un chiffre suivi. C'est une constante comme les autres (même table, même
  *  courbe), avec deux précisions pour la carte. */
 export interface IndicateurSuivi extends VitalDef {
-  /** Lu en couple avec cet autre indicateur : la tension (sys/dia). */
+  /** Lu en couple avec cet autre indicateur : la tension (sys/dia), l'œil
+   *  droit et l'œil gauche. */
   avec?: string
+  /** Le titre de la tuile du couple (« Tension » par défaut). */
+  titreCouple?: string
+  /** Un couple de CÔTÉS (OD/OG) plutôt qu'une fraction : « OD 16 · OG 18 ».
+   *  Chaque côté garde sa dernière valeur, même mesurée un autre jour. */
+  cotes?: [string, string]
   /** Nombre de décimales à l'affichage. */
   decimales?: number
 }
@@ -90,6 +97,9 @@ export interface JalonSuivi {
    *  est incluse jusqu'au dernier jour de cette semaine (25 SA → 25 SA + 6 j). */
   debut: number
   fin: number
+  /** 'jours' : debut et fin comptés en JOURS depuis l'ancre, fin incluse
+   *  (le contrôle du lendemain d'une opération : J1 à J2). */
+  unite?: 'semaines' | 'jours'
   aide?: string
 }
 
@@ -388,8 +398,9 @@ export function etatJalons(programme: ProgrammeSuivi, faits: FaitSuivi[], aujour
   const examens = actifs(faits).filter((f) => f.type === 'examen' && f.fait_le >= ancre && f.fait_le <= aujourdhui)
   return programme.jalons
     .map((j): EtatJalon => {
-      const du = ajouterJours(ancre, j.debut * 7)
-      const au = ajouterJours(ancre, j.fin * 7 + 6)
+      const enJours = j.unite === 'jours'
+      const du = ajouterJours(ancre, enJours ? j.debut : j.debut * 7)
+      const au = ajouterJours(ancre, enJours ? j.fin : j.fin * 7 + 6)
       const notes = examens.filter((f) => f.donnees?.echeance === j.cle)
         .sort((a, b) => a.fait_le.localeCompare(b.fait_le) || a.created_at.localeCompare(b.created_at))
       const dernier = notes[notes.length - 1] ?? null
@@ -572,6 +583,39 @@ export function resultatsScore(faits: FaitSuivi[], cle: string): { fait: FaitSui
     .map((f) => ({ fait: f, total: f.donnees!.total as number }))
 }
 
+/** « 6/10 » mais « 12 mg/L » : une unité qui commence par « / » se colle. */
+export function avecUnite(valeur: string, unite: string | undefined): string {
+  if (!unite) return valeur
+  return unite.startsWith('/') ? `${valeur}${unite}` : `${valeur} ${unite}`
+}
+
+const jjmmaaaa = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`
+
+/** Ce que la spécialité ajoute en tête de « Constantes et résultats » d'une
+ *  nouvelle consultation (et donc du compte rendu) :
+ *  - les fiches marquées `dansConsultation` (terme de grossesse, traitement
+ *    de fond…), calculées au jour de la consultation ;
+ *  - le dernier résultat de chaque score, daté s'il n'est pas du jour :
+ *    « DAS28 : 4,71 — Activité modérée (3,2 à 5,1). » */
+export function lignesConsultation(config: ConfigSpecialite, faits: FaitSuivi[], aujourdhui: string, contexte: ContextePatient): string[] {
+  const fiches = config.fiches
+    .filter((f) => f.dansConsultation)
+    .map((f) => {
+      const r = resumeFiche(f, ficheEnVigueur(faits, f.cle).actuelle?.donnees, aujourdhui)
+      return r ? `${f.titre} : ${r}` : ''
+    })
+  const scores = (config.scores ?? []).map((sc) => {
+    const dernier = resultatsScore(faits, sc.cle)[0]
+    if (!dernier) return ''
+    const dec = sc.decimales ?? 0
+    const v = dernier.total.toLocaleString('fr-FR', { minimumFractionDigits: dec, maximumFractionDigits: dec })
+    const nom = sc.nom.split(' — ')[0]
+    const quand = dernier.fait.fait_le !== aujourdhui ? ` (le ${jjmmaaaa(dernier.fait.fait_le)})` : ''
+    return `${nom} : ${v}${sc.max != null ? ` / ${sc.max}` : ''}${quand} — ${sc.lecture(dernier.total, contexte)}`
+  })
+  return [...fiches, ...scores].filter(Boolean)
+}
+
 // ════════════════════════════════════════════════════════════════════════════
 // Le registre
 // ════════════════════════════════════════════════════════════════════════════
@@ -582,7 +626,7 @@ export function resultatsScore(faits: FaitSuivi[], cle: string): { fait: FaitSui
  *
  *  Doit rester synchronisée avec brancheDeveloppee() (lib/plan.ts) et la
  *  fonction SQL branche_developpee (v121 et suivantes). */
-export const BRANCHES_SPECIALITE: ConfigSpecialite[] = [ENDOCRINO, CARDIO, GYNECO, PNEUMO, RHUMATO]
+export const BRANCHES_SPECIALITE: ConfigSpecialite[] = [ENDOCRINO, CARDIO, GYNECO, PNEUMO, RHUMATO, OPHTALMO]
 
 /** La branche de spécialité d'un médecin, s'il en a une. Un médecin à deux
  *  spécialités prend la première reconnue dans l'ordre de ses libellés. */
