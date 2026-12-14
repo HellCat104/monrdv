@@ -24,6 +24,14 @@ export default function DosesAuPoids({ poids, ageMois, aujourdhui }: {
   aujourdhui: string
 }) {
   const [saisi, setSaisi] = useState(poids ? String(poids.valeur) : '')
+  // Une nouvelle pesée enregistrée dans le dossier (constantes) remplace le
+  // poids du champ sans attendre un rechargement de la page.
+  const clePoids = poids ? `${poids.valeur}@${poids.jour}` : ''
+  const [poidsVu, setPoidsVu] = useState(clePoids)
+  if (clePoids !== poidsVu) {
+    setPoidsVu(clePoids)
+    if (poids) setSaisi(String(poids.valeur))
+  }
   const [cle, setCle] = useState(DOSES_POIDS[0].cle)
   const med = DOSES_POIDS.find((d) => d.cle === cle)!
   const [prises, setPrises] = useState(med.prises[0])
