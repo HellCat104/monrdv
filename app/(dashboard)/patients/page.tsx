@@ -21,6 +21,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { AppointmentList, type PaymentPayload } from '@/components/dashboard/AppointmentList'
 import type { Patient, Appointment, ConsultationNote, PatientDocument, Recall, VitalSign, Prescription, Certificate } from '@/types'
+import { avecIndicateursDeSpecialite } from '@/lib/specialites'
 import { allVitalDefs, resolveEnabledVitals, MUTUELLES_MAROC, BLOOD_GROUPS, isPediatricDoctor, isPsychiatricDoctor, PSY_NOTE_TEMPLATE, type VitalDef, RECALL_OUVERTS, specialitesDu } from '@/types'
 import { CERT_TEMPLATES } from '@/lib/certificats'
 import { getInitials, formatDateShort, formatDateFr, getNowInMaroc, ageFromBirthDate, formatAge } from '@/lib/utils'
@@ -196,7 +197,7 @@ export default function PatientsPage() {
     setDoctorSlug(doctor.slug ?? '')
     setDoctorPlan(doctor.plan === 'complet' ? 'complet' : 'agenda')
     setEnabledVitals(resolveEnabledVitals(doctor.enabled_vitals, doctor.specialty))
-    setVitalDefs(allVitalDefs((doctor.custom_vitals as VitalDef[] | null) ?? []))
+    setVitalDefs(avecIndicateursDeSpecialite(allVitalDefs((doctor.custom_vitals as VitalDef[] | null) ?? []), specialitesDu(doctor)))
     setDoctorSpecialties(
       (specialitesDu(doctor))
         .filter(Boolean)

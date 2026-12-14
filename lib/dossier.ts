@@ -8,6 +8,7 @@ import { summarizeTeeth, normalizeTeeth, stateColors, statesLabel, toothFaces, D
 import { risquesActifs } from '@/lib/anamnese'
 import { loadCabinetLogoForPdf } from '@/lib/cabinet-logo-server'
 import { lignesEnTete, ligneCoordonnees, type PraticienEnTete } from '@/lib/document-entete'
+import { avecIndicateursDeSpecialite } from '@/lib/specialites'
 
 const PAY: Record<string, string> = { especes: 'Espèces', carte: 'Carte', cheque: 'Chèque', virement: 'Virement' }
 const ATT: Record<string, string> = { present: 'Présent', absent: 'Absent', late: 'En retard' }
@@ -94,7 +95,9 @@ async function fetchDossierData(supabase: any, doctor: DossierDoctor & { id: str
   const aptLabel = new Map<string, string>()
   for (const a of appointments) aptLabel.set(a.id, `${formatDateShort(a.date)} ${formatTime(a.time)}`)
   const totalPaid = appointments.reduce((s: number, a: { amount_paid?: number | null }) => s + (a.amount_paid ?? 0), 0)
-  const vitalDefs = allVitalDefs(doctor.custom_vitals ?? [])
+  // Les chiffres de la spécialité (HbA1c, LDL…) gardent leur libellé à
+  // l'impression ; sans eux on lirait « hba1c ».
+  const vitalDefs = avecIndicateursDeSpecialite(allVitalDefs(doctor.custom_vitals ?? []), [(doctor as { specialty?: string | null }).specialty])
 
   return { patient, appointments, notes, prescriptions, certificates, vitals, documents, docFiles, imgEmbeds, aptLabel, totalPaid, vitalDefs, dentalSummary, dentalTeeth }
 }

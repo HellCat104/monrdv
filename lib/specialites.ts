@@ -1,0 +1,348 @@
+// LES BRANCHES DE SPÉCIALITÉ — le socle commun (chantier du 14 déc. 2026).
+//
+// ── POURQUOI UN SOCLE, ET PAS ONZE ÉCRANS ───────────────────────────────────
+//
+// Cardiologue, endocrinologue, pneumologue, urologue… lisent leurs dossiers
+// de la même façon : QUELQUES CHIFFRES suivis dans le temps (HbA1c, tension,
+// VEMS, PSA), un SCORE à refaire à chaque visite, et des EXAMENS À NE PAS
+// LAISSER PASSER (fond d'œil annuel du diabétique, contrôles d'une
+// biothérapie). Seul le contenu change. Onze copies du même écran, ce
+// seraient onze endroits à corriger, et onze écrans qui divergent.
+//
+// Chaque spécialité est donc une CONFIGURATION (lib/specialite-*.ts) : ses
+// chiffres, ses échéances, ses fiches, ses rubriques et ses trames. Ce
+// fichier ne connaît aucune spécialité en particulier ; il calcule.
+//
+// ── OÙ VIVENT LES DONNÉES ───────────────────────────────────────────────────
+//
+// Les CHIFFRES sont des constantes : `vital_signs.values` est un JSONB
+// clé → nombre (v7, v18). HbA1c, LDL ou PSA s'y rangent comme le poids, et la
+// courbe d'évolution du dossier les trace sans rien ajouter.
+//
+// Les FAITS (examen réalisé, suivi activé, fiche de traitement) vivent dans
+// `suivi_specialite` (v121) : une ligne par fait, jamais modifiée, annulée au
+// besoin — un dossier médical ne s'efface pas.
+//
+// ── CE QUE LE LOGICIEL NE FAIT JAMAIS ───────────────────────────────────────
+//
+// Il n'affiche aucune norme comme un diagnostic : une flèche dit « a monté »,
+// pas « c'est mauvais ». Les seules interprétations sont celles des scores
+// publiés, avec leurs seuils publiés. Les échéances sont des rappels
+// d'organisation, et le médecin les active patient par patient.
+import type { VitalDef } from '@/types'
+import type { RubriqueConsultation, TrameConsultation } from '@/lib/gastro'
+import { ENDOCRINO } from '@/lib/specialite-endocrino'
+
+export type CleBranche =
+  | 'endocrino' | 'cardio' | 'gyneco' | 'pneumo' | 'rhumato'
+  | 'ophtalmo' | 'orl' | 'uro' | 'psy' | 'onco'
+
+/** Un chiffre suivi. C'est une constante comme les autres (même table, même
+ *  courbe), avec deux précisions pour la carte. */
+export interface IndicateurSuivi extends VitalDef {
+  /** Lu en couple avec cet autre indicateur : la tension (sys/dia). */
+  avec?: string
+  /** Nombre de décimales à l'affichage. */
+  decimales?: number
+}
+
+/** Un examen à refaire à intervalle fixe. */
+export interface EcheanceSuivi {
+  cle: string
+  label: string
+  /** Tous les combien de mois. */
+  mois: number
+  /** 'mesure' : une valeur de l'indicateur suffit (une HbA1c saisie vaut
+   *  « HbA1c faite ») ; 'examen' : le médecin coche « fait le ». */
+  source: 'mesure' | 'examen'
+  /** Pour 'mesure' : la clé de la constante. */
+  indicateur?: string
+}
+
+/** Un suivi qu'on ACTIVE pour un patient (« suivi du diabète »). Sans
+ *  activation, aucune échéance : un patient thyroïdien ne doit pas voir
+ *  « fond d'œil en retard ». */
+export interface ProgrammeSuivi {
+  cle: string
+  nom: string
+  /** Une phrase sous le bouton d'activation. */
+  aide: string
+  echeances: EcheanceSuivi[]
+}
+
+/** Un petit formulaire dont seule la DERNIÈRE version compte (schéma
+ *  d'insuline, biothérapie en cours, contraception…). Les versions
+ *  précédentes restent : c'est l'historique du traitement. */
+export interface ChampFiche {
+  cle: string
+  label: string
+  /** Boutons à choix unique ; absent → texte libre. */
+  choix?: string[]
+  aide?: string
+}
+export interface FicheSuivi {
+  cle: string
+  titre: string
+  champs: ChampFiche[]
+}
+
+export interface ConfigSpecialite {
+  cle: CleBranche
+  /** « Endocrinologie » — le titre des blocs. */
+  nom: string
+  /** Reconnaît la spécialité dans le libellé du médecin. */
+  reconnait: RegExp
+  /** Les chiffres saisissables (dans l'ordre du formulaire). */
+  indicateurs: IndicateurSuivi[]
+  /** Ceux qu'affiche la carte, toujours (3 ou 4). */
+  carte: string[]
+  /** Ceux qu'elle affiche SEULEMENT s'ils ont une valeur (la TSH d'un
+   *  thyroïdien, sans encombrer la carte d'un diabétique). */
+  carteSiMesure?: string[]
+  programmes: ProgrammeSuivi[]
+  fiches: FicheSuivi[]
+  rubriques: RubriqueConsultation[]
+  trames: TrameConsultation[]
+  /** L'aide du bouton « Consultation » du menu Nouveau. */
+  aideConsultation: string
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Les dates
+// ════════════════════════════════════════════════════════════════════════════
+
+/** Le JOUR au Maroc d'un horodatage (ou une date déjà « AAAA-MM-JJ »). */
+export function jourDe(iso: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso.slice(0, 10)
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Casablanca', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d)
+}
+
+/** « AAAA-MM-JJ » + n mois. Le 31 janvier + 1 mois donne le 28 (ou 29)
+ *  février, pas le 3 mars. */
+export function ajouterMois(jour: string, n: number): string {
+  const [a, m, j] = jour.split('-').map(Number)
+  const total = (m - 1) + n
+  const an = a + Math.floor(total / 12)
+  const mois = ((total % 12) + 12) % 12
+  const dernier = new Date(Date.UTC(an, mois + 1, 0)).getUTCDate()
+  const jj = Math.min(j, dernier)
+  return `${an}-${String(mois + 1).padStart(2, '0')}-${String(jj).padStart(2, '0')}`
+}
+
+function joursEntre(a: string, b: string): number {
+  return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000)
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Les chiffres
+// ════════════════════════════════════════════════════════════════════════════
+
+export interface Mesure { measured_at: string; values: Record<string, unknown> }
+export interface Point { jour: string; valeur: number }
+
+/** Toutes les valeurs d'une clé, de la plus ancienne à la plus récente. Une
+ *  valeur non numérique (saisie corrompue) est ignorée, jamais tracée à 0. */
+export function serie(mesures: Mesure[], cle: string): Point[] {
+  return mesures
+    .map((m) => ({ jour: jourDe(m.measured_at), horo: m.measured_at, v: m.values?.[cle] }))
+    .filter((p): p is { jour: string; horo: string; v: number } => typeof p.v === 'number' && Number.isFinite(p.v))
+    .sort((a, b) => a.horo.localeCompare(b.horo))
+    .map((p) => ({ jour: p.jour, valeur: p.v }))
+}
+
+export type Sens = 'hausse' | 'baisse' | 'stable'
+
+export interface EtatIndicateur {
+  cle: string
+  derniere: number | null
+  jour: string | null
+  precedente: number | null
+  /** Dernière − précédente, arrondi à la précision de l'indicateur. */
+  ecart: number | null
+  sens: Sens | null
+  nombre: number
+}
+
+export function arrondir(v: number, decimales = 1): number {
+  const f = 10 ** decimales
+  return Math.round(v * f) / f
+}
+
+/** Où en est un chiffre : la dernière valeur, l'écart avec la précédente et
+ *  son sens. Un écart nul est « stable » — on ne qualifie jamais une hausse
+ *  de bonne ou de mauvaise. */
+export function etatIndicateur(mesures: Mesure[], cle: string, decimales = 1): EtatIndicateur {
+  const s = serie(mesures, cle)
+  const der = s[s.length - 1] ?? null
+  const pre = s[s.length - 2] ?? null
+  const ecart = der && pre ? arrondir(der.valeur - pre.valeur, decimales) : null
+  return {
+    cle,
+    derniere: der?.valeur ?? null,
+    jour: der?.jour ?? null,
+    precedente: pre?.valeur ?? null,
+    ecart,
+    sens: ecart == null ? null : ecart > 0 ? 'hausse' : ecart < 0 ? 'baisse' : 'stable',
+    nombre: s.length,
+  }
+}
+
+/** IMC = poids / taille². La taille est la DERNIÈRE connue, même ancienne :
+ *  un adulte ne la remesure pas à chaque visite. Null si l'un manque ou si la
+ *  taille est invraisemblable (saisie en mètres, par exemple). */
+export function imc(mesures: Mesure[]): number | null {
+  const poids = etatIndicateur(mesures, 'weight').derniere
+  const taille = etatIndicateur(mesures, 'height').derniere
+  if (poids == null || taille == null || taille < 50 || taille > 250) return null
+  return arrondir(poids / ((taille / 100) ** 2), 1)
+}
+
+/** Les valeurs saisies dans le formulaire de la carte → l'objet à ranger
+ *  dans `vital_signs.values`. La virgule décimale est acceptée ; une case
+ *  vide ou illisible est ignorée, jamais enregistrée à 0. */
+export function valeursSaisies(saisie: Record<string, string>, cles: string[]): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const k of cles) {
+    const brut = (saisie[k] ?? '').trim().replace(',', '.')
+    if (!brut) continue
+    const n = Number(brut)
+    if (Number.isFinite(n)) out[k] = n
+  }
+  return out
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Les faits de suivi (table suivi_specialite)
+// ════════════════════════════════════════════════════════════════════════════
+
+export interface FaitSuivi {
+  id: string
+  type: string
+  fait_le: string
+  donnees: Record<string, unknown> | null
+  created_at: string
+  annule_le?: string | null
+}
+
+const actifs = (faits: FaitSuivi[]) => faits.filter((f) => !f.annule_le)
+
+/** Le suivi est-il activé pour ce patient ? C'est la DERNIÈRE décision qui
+ *  compte : activé, désactivé, réactivé. */
+export function programmeActif(faits: FaitSuivi[], cle: string): boolean {
+  const lignes = actifs(faits)
+    .filter((f) => f.type === 'programme' && f.donnees?.programme === cle)
+    .sort((a, b) => a.created_at.localeCompare(b.created_at))
+  const der = lignes[lignes.length - 1]
+  return der ? der.donnees?.actif === true : false
+}
+
+/** La version en vigueur d'une fiche, et combien d'autres l'ont précédée. */
+export function ficheEnVigueur(faits: FaitSuivi[], cle: string): { actuelle: FaitSuivi | null; anciennes: FaitSuivi[] } {
+  const lignes = actifs(faits)
+    .filter((f) => f.type === `fiche:${cle}`)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+  return { actuelle: lignes[0] ?? null, anciennes: lignes.slice(1) }
+}
+
+export type StatutEcheance = 'en_retard' | 'jamais' | 'bientot' | 'a_jour'
+
+export interface EtatEcheance {
+  echeance: EcheanceSuivi
+  /** Le dernier jour où c'est fait, s'il y en a un. */
+  dernier: string | null
+  /** Le jour où il faudra le refaire. */
+  prochain: string | null
+  statut: StatutEcheance
+}
+
+/** « Bientôt » : dans le mois qui vient. Assez tôt pour prescrire au
+ *  rendez-vous d'aujourd'hui ce qui sera dû avant le suivant. */
+export const JOURS_BIENTOT = 30
+
+const ORDRE_STATUT: Record<StatutEcheance, number> = { en_retard: 0, jamais: 1, bientot: 2, a_jour: 3 }
+
+/** Ce qui est fait, ce qui est dû, ce qui est en retard — trié pour que le
+ *  premier élément soit le plus urgent. */
+export function etatEcheances(
+  programme: ProgrammeSuivi, mesures: Mesure[], faits: FaitSuivi[], aujourdhui: string,
+): EtatEcheance[] {
+  const examens = actifs(faits).filter((f) => f.type === 'examen')
+  return programme.echeances
+    .map((e): EtatEcheance => {
+      const jours = e.source === 'mesure' && e.indicateur
+        ? serie(mesures, e.indicateur).map((p) => p.jour)
+        : examens.filter((f) => f.donnees?.echeance === e.cle).map((f) => f.fait_le)
+      // Un examen « fait » dans le futur est une erreur de saisie : il ne
+      // doit pas faire passer l'échéance pour respectée.
+      const passes = jours.filter((j) => j <= aujourdhui).sort()
+      const dernier = passes[passes.length - 1] ?? null
+      if (!dernier) return { echeance: e, dernier: null, prochain: null, statut: 'jamais' }
+      const prochain = ajouterMois(dernier, e.mois)
+      const statut: StatutEcheance = prochain < aujourdhui ? 'en_retard'
+        : joursEntre(aujourdhui, prochain) <= JOURS_BIENTOT ? 'bientot'
+        : 'a_jour'
+      return { echeance: e, dernier, prochain, statut }
+    })
+    // À statut égal, la date la plus ancienne d'abord : le retard le plus
+    // long, puis l'échéance la plus proche.
+    .sort((a, b) => ORDRE_STATUT[a.statut] - ORDRE_STATUT[b.statut]
+      || (a.prochain ?? '').localeCompare(b.prochain ?? ''))
+}
+
+/** Une ligne lisible pour une échéance. */
+export function phraseEcheance(e: EtatEcheance, formater: (jour: string) => string): string {
+  switch (e.statut) {
+    case 'jamais': return 'Jamais renseigné'
+    case 'en_retard': return `En retard depuis le ${formater(e.prochain!)}`
+    case 'bientot': return `À refaire avant le ${formater(e.prochain!)}`
+    case 'a_jour': return `Fait le ${formater(e.dernier!)} · prochain vers le ${formater(e.prochain!)}`
+  }
+}
+
+/** Le résumé d'une fiche en une ligne : « Basale · 18 UI le soir ». */
+export function resumeFiche(fiche: FicheSuivi, donnees: Record<string, unknown> | null | undefined): string {
+  if (!donnees) return ''
+  return fiche.champs
+    .map((c) => String(donnees[c.cle] ?? '').trim())
+    .filter(Boolean)
+    .join(' · ')
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Le registre
+// ════════════════════════════════════════════════════════════════════════════
+
+/** Les branches OUVERTES, dans l'ordre où elles l'ont été. Une spécialité
+ *  absente de cette liste garde l'interface d'avant : rien n'apparaît tant
+ *  que sa phase n'est pas terminée.
+ *
+ *  Doit rester synchronisée avec brancheDeveloppee() (lib/plan.ts) et la
+ *  fonction SQL branche_developpee (v121 et suivantes). */
+export const BRANCHES_SPECIALITE: ConfigSpecialite[] = [ENDOCRINO]
+
+/** La branche de spécialité d'un médecin, s'il en a une. Un médecin à deux
+ *  spécialités prend la première reconnue dans l'ordre de ses libellés. */
+export function brancheSpecialite(specialites: (string | null | undefined)[]): ConfigSpecialite | null {
+  for (const s of specialites) {
+    if (!s) continue
+    const b = BRANCHES_SPECIALITE.find((c) => c.reconnait.test(s))
+    if (b) return b
+  }
+  return null
+}
+
+/** Le catalogue de constantes d'un médecin, augmenté des chiffres de sa
+ *  spécialité. Sans doublon : une constante personnelle de même clé (un
+ *  « hba1c » créé à la main avant cette branche) garde la place de la
+ *  première. */
+export function avecIndicateursDeSpecialite(defs: VitalDef[], specialites: (string | null | undefined)[]): VitalDef[] {
+  const b = brancheSpecialite(specialites)
+  if (!b) return defs
+  const vues = new Set(defs.map((d) => d.key))
+  const ajout = b.indicateurs
+    .filter((i) => !vues.has(i.key))
+    .map(({ key, label, unit, step }) => ({ key, label, unit, step }))
+  return [...defs, ...ajout]
+}

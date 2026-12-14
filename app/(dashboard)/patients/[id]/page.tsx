@@ -4,6 +4,7 @@ import { redirect, notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { allVitalDefs, resolveEnabledVitals, isGeneralDoctor, type VitalDef, specialitesDu } from '@/types'
 import { canAccess } from '@/lib/plan'
+import { avecIndicateursDeSpecialite } from '@/lib/specialites'
 import PatientDossier from '@/components/dashboard/PatientDossier'
 import ResumePatient from '@/components/dashboard/ResumePatient'
 import { preparerUn } from '@/lib/preparation-serveur'
@@ -49,7 +50,7 @@ export default async function PatientDossierPage({ params, searchParams }: { par
   })
 
   const specialties = (specialitesDu(doctor)).filter(Boolean)
-  const vitalDefsAll: VitalDef[] = allVitalDefs((doctor.custom_vitals as VitalDef[] | null) ?? [])
+  const vitalDefsAll: VitalDef[] = avecIndicateursDeSpecialite(allVitalDefs((doctor.custom_vitals as VitalDef[] | null) ?? []), specialties)
   const enabledVitals = resolveEnabledVitals(doctor.enabled_vitals, doctor.specialty)
 
   // Le résumé, calculé ICI et non dans le composant client : il demande cinq

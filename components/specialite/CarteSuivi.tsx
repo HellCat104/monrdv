@@ -1,0 +1,479 @@
+'use client'
+
+// LA CARTE « SUIVI » — en tête du dossier, pour toutes les branches de
+// spécialité (chantier du 14 déc. 2026).
+//
+// ── LA QUESTION À LAQUELLE ELLE RÉPOND ──────────────────────────────────────
+//
+// « Où en est ce patient ? » — en ouvrant le dossier, sans rien chercher.
+// Trois zones, jamais plus :
+//
+//   1. les 3 ou 4 CHIFFRES de la spécialité : dernière valeur, date, et
+//      l'écart avec la précédente. Un clic → la courbe ;
+//   2. la FICHE de traitement en vigueur (schéma d'insuline…) ;
+//   3. « À FAIRE » : les examens en retard ou proches, pour les suivis que le
+//      médecin a activés chez ce patient.
+//
+// ── CE QU'ELLE NE FAIT PAS ──────────────────────────────────────────────────
+//
+// Aucune couleur sur un chiffre : une HbA1c qui monte n'est pas rouge. La
+// flèche dit le sens, le médecin juge. Le rouge est réservé à ce qui est
+// objectivement en retard — une date dépassée.
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { createClient } from '@/lib/supabase/client'
+import { tableAbsente } from '@/lib/migrations'
+import { formatDateShort, getNowInMaroc } from '@/lib/utils'
+import {
+  etatIndicateur, imc, serie, valeursSaisies, programmeActif, ficheEnVigueur,
+  etatEcheances, phraseEcheance, resumeFiche, jourDe,
+  type ConfigSpecialite, type FaitSuivi, type Mesure, type IndicateurSuivi, type FicheSuivi,
+} from '@/lib/specialites'
+import { Activity, ArrowDown, ArrowUp, Minus, Plus, Check, X } from 'lucide-react'
+
+type LigneVital = { id: string; measured_at: string; values: Record<string, number> }
+
+const nombre = (v: number, dec = 1) => v.toLocaleString('fr-FR', { maximumFractionDigits: dec })
+
+function aujourdhuiMaroc(): string {
+  const n = getNowInMaroc()
+  return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`
+}
+
+export default function CarteSuivi({
+  config, patientId, doctorId, mesures, onMesure,
+}: {
+  config: ConfigSpecialite
+  patientId: string
+  doctorId: string
+  mesures: Mesure[]
+  /** La ligne de constantes créée ici, pour que le reste du dossier (liste,
+   *  courbes) la voie sans recharger. */
+  onMesure: (ligne: LigneVital) => void
+}) {
+  const supabase = useMemo(() => createClient(), [])
+  const [faits, setFaits] = useState<FaitSuivi[]>([])
+  const [indisponible, setIndisponible] = useState(false)
+  const [courbe, setCourbe] = useState<string | null>(null)
+  const [saisie, setSaisie] = useState(false)
+  const aujourdhui = aujourdhuiMaroc()
+
+  const charger = useCallback(async () => {
+    const { data, error } = await supabase.from('suivi_specialite')
+      .select('id, type, fait_le, donnees, created_at, annule_le')
+      .eq('patient_id', patientId).eq('doctor_id', doctorId)
+      .order('created_at', { ascending: false })
+    if (error) { setIndisponible(tableAbsente(error.code)); return }
+    setFaits((data ?? []) as FaitSuivi[])
+  }, [supabase, patientId, doctorId])
+  useEffect(() => { charger() }, [charger])
+
+  async function ajouterFait(type: string, donnees: Record<string, unknown>, faitLe = aujourdhui): Promise<boolean> {
+    const { error } = await supabase.from('suivi_specialite')
+      .insert({ doctor_id: doctorId, patient_id: patientId, type, fait_le: faitLe, donnees })
+    if (error) {
+      alert(tableAbsente(error.code)
+        ? 'Le suivi attend une migration de la base (v121).'
+        : 'L’enregistrement a échoué. Vérifiez la connexion et réessayez.')
+      return false
+    }
+    await charger()
+    return true
+  }
+
+  const indicateur = (k: string) => config.indicateurs.find((i) => i.key === k)
+  const affiches = [
+    ...config.carte,
+    ...(config.carteSiMesure ?? []).filter((k) => serie(mesures, k).length > 0),
+  ].map(indicateur).filter((i): i is IndicateurSuivi => !!i)
+
+  return (
+    <div className="bg-white border border-gray-100 rounded-xl p-4 space-y-4">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-primary-600 flex items-center gap-1.5">
+          <Activity className="h-4 w-4" /> Suivi — {config.nom}
+        </h3>
+        <button onClick={() => setSaisie(!saisie)}
+          className="flex items-center gap-1 text-xs font-medium border border-primary-200 text-primary-600 rounded-lg px-2.5 py-1.5 hover:bg-primary-50 transition">
+          {saisie ? <><X className="h-3.5 w-3.5" /> Fermer</> : <><Plus className="h-3.5 w-3.5" /> Saisir des résultats</>}
+        </button>
+      </div>
+
+      {saisie && (
+        <FormulaireMesure
+          config={config} aujourdhui={aujourdhui}
+          onEnregistrer={async (values, jour) => {
+            const ligne: Record<string, unknown> = { doctor_id: doctorId, patient_id: patientId, values }
+            // Un résultat de laboratoire arrive souvent après coup : la date
+            // est celle du prélèvement. Aujourd'hui → l'heure réelle.
+            if (jour !== aujourdhui) ligne.measured_at = `${jour}T12:00:00Z`
+            const { data, error } = await supabase.from('vital_signs').insert(ligne).select().single()
+            if (error || !data) { alert('Les résultats n’ont pas été enregistrés. Vérifiez la connexion et réessayez.'); return false }
+            onMesure(data as LigneVital)
+            setSaisie(false)
+            return true
+          }}
+        />
+      )}
+
+      {/* 1. Les chiffres */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+        {affiches.map((ind) => (
+          <TuileChiffre key={ind.key} ind={ind} config={config} mesures={mesures}
+            active={courbe === ind.key} onClick={() => setCourbe(courbe === ind.key ? null : ind.key)} />
+        ))}
+      </div>
+      {courbe && indicateur(courbe) && (
+        <CourbeIndicateur ind={indicateur(courbe)!} config={config} mesures={mesures} />
+      )}
+
+      {indisponible ? (
+        <p className="text-[11px] text-gray-400 italic">
+          Les fiches et les échéances attendent une migration de la base (v121). Les chiffres, eux, s’enregistrent déjà.
+        </p>
+      ) : (
+        <>
+          {/* 2. Les fiches de traitement */}
+          {config.fiches.map((f) => (
+            <BlocFiche key={f.cle} fiche={f} faits={faits}
+              onEnregistrer={(donnees) => ajouterFait(`fiche:${f.cle}`, donnees)} />
+          ))}
+
+          {/* 3. À faire */}
+          {config.programmes.map((p) => {
+            const actif = programmeActif(faits, p.cle)
+            if (!actif) {
+              return (
+                <div key={p.cle} className="flex items-center justify-between gap-3 border-t border-gray-100 pt-3">
+                  <div className="min-w-0">
+                    <p className="text-sm text-gray-700">{p.nom}</p>
+                    <p className="text-[11px] text-gray-400">{p.aide}</p>
+                  </div>
+                  <button onClick={() => ajouterFait('programme', { programme: p.cle, actif: true })}
+                    className="shrink-0 text-xs font-medium bg-primary-500 text-white rounded-lg px-3 py-1.5 hover:bg-primary-600 transition">
+                    Activer
+                  </button>
+                </div>
+              )
+            }
+            return (
+              <AFaire key={p.cle} nom={p.nom}
+                etats={etatEcheances(p, mesures, faits, aujourdhui)}
+                aujourdhui={aujourdhui}
+                onFait={(echeance, jour) => ajouterFait('examen', { echeance }, jour)}
+                onSaisir={() => setSaisie(true)}
+                onDesactiver={() => {
+                  if (confirm(`Désactiver le « ${p.nom.toLowerCase()} » pour ce patient ? Les examens déjà notés sont conservés.`)) {
+                    ajouterFait('programme', { programme: p.cle, actif: false })
+                  }
+                }}
+              />
+            )
+          })}
+        </>
+      )}
+    </div>
+  )
+}
+
+// ── Une tuile de chiffre ────────────────────────────────────────────────────
+
+function TuileChiffre({ ind, config, mesures, active, onClick }: {
+  ind: IndicateurSuivi; config: ConfigSpecialite; mesures: Mesure[]; active: boolean; onClick: () => void
+}) {
+  const e = etatIndicateur(mesures, ind.key, ind.decimales ?? 1)
+  const couple = ind.avec ? config.indicateurs.find((i) => i.key === ind.avec) : null
+  const eCouple = couple ? etatIndicateur(mesures, couple.key, couple.decimales ?? 0) : null
+  // La tension se lit en couple, et la diastolique doit dater du même jour.
+  const valeur = e.derniere == null ? null
+    : couple && eCouple?.derniere != null && eCouple.jour === e.jour
+      ? `${nombre(e.derniere, 0)}/${nombre(eCouple.derniere, 0)}`
+      : nombre(e.derniere, ind.decimales ?? 1)
+  const titre = couple ? 'Tension' : ind.label
+  const indiceMasse = ind.key === 'weight' ? imc(mesures) : null
+  const Fleche = e.sens === 'hausse' ? ArrowUp : e.sens === 'baisse' ? ArrowDown : Minus
+
+  return (
+    <button onClick={onClick} disabled={e.nombre === 0}
+      className={`text-left rounded-lg border px-3 py-2 transition ${active ? 'border-primary-300 bg-primary-50' : 'border-gray-100 bg-gray-50 hover:border-gray-200'} disabled:cursor-default`}>
+      <p className="text-[11px] text-gray-500">{titre}</p>
+      {valeur == null ? (
+        <p className="text-sm text-gray-400 mt-0.5">Pas encore mesuré</p>
+      ) : (
+        <>
+          <p className="text-lg font-semibold text-gray-900 leading-tight">
+            {valeur} <span className="text-xs font-normal text-gray-500">{ind.unit}</span>
+          </p>
+          <p className="text-[11px] text-gray-500 flex items-center gap-1 flex-wrap">
+            <span>le {formatDateShort(e.jour!)}</span>
+            {e.ecart != null && (
+              <span className="inline-flex items-center gap-0.5 text-gray-600" title={`Précédente : ${nombre(e.precedente!, ind.decimales ?? 1)} ${ind.unit}`}>
+                <Fleche className="h-3 w-3" />
+                {/* La flèche porte le sens : le chiffre est l'écart, sans signe. */}
+                {e.sens === 'stable' ? 'stable' : nombre(Math.abs(e.ecart), ind.decimales ?? 1)}
+              </span>
+            )}
+          </p>
+          {indiceMasse != null && <p className="text-[11px] text-gray-500">IMC {nombre(indiceMasse, 1)}</p>}
+        </>
+      )}
+    </button>
+  )
+}
+
+// ── La courbe d'un chiffre ──────────────────────────────────────────────────
+//
+// Sans couloir de référence, comme les courbes de constantes adultes : on
+// trace ce qui a été mesuré.
+
+function CourbeIndicateur({ ind, config, mesures }: { ind: IndicateurSuivi; config: ConfigSpecialite; mesures: Mesure[] }) {
+  const couple = ind.avec ? config.indicateurs.find((i) => i.key === ind.avec) : null
+  const s1 = serie(mesures, ind.key)
+  const s2 = couple ? serie(mesures, couple.key) : []
+  if (s1.length < 2) {
+    return <p className="text-[11px] text-gray-400 italic">Une seule valeur pour l’instant : la courbe apparaîtra à la deuxième.</p>
+  }
+  const L = 600, H = 150, G = 36, D = 12, Hh = 14, B = 22
+  const tous = [...s1, ...s2]
+  const t = (j: string) => Date.parse(`${j}T00:00:00Z`)
+  const t0 = Math.min(...tous.map((p) => t(p.jour))), t1 = Math.max(...tous.map((p) => t(p.jour)))
+  let v0 = Math.min(...tous.map((p) => p.valeur)), v1 = Math.max(...tous.map((p) => p.valeur))
+  if (v0 === v1) { v0 -= 1; v1 += 1 }
+  const marge = (v1 - v0) * 0.1; v0 -= marge; v1 += marge
+  const x = (j: string) => G + (t1 === t0 ? (L - G - D) / 2 : ((t(j) - t0) / (t1 - t0)) * (L - G - D))
+  const y = (v: number) => Hh + (1 - (v - v0) / (v1 - v0)) * (H - Hh - B)
+  const dec = ind.decimales ?? 1
+  const trace = (s: typeof s1) => s.map((p, i) => `${i ? 'L' : 'M'}${x(p.jour).toFixed(1)},${y(p.valeur).toFixed(1)}`).join(' ')
+
+  return (
+    <div className="rounded-lg border border-gray-100 p-2">
+      <p className="text-[11px] text-gray-500 px-1">{couple ? 'Tension artérielle' : ind.label} ({ind.unit}) — {s1.length} valeurs</p>
+      <svg viewBox={`0 0 ${L} ${H}`} className="w-full h-auto" role="img" aria-label={`Évolution : ${ind.label}`}>
+        {[v0 + marge, v1 - marge].map((v, i) => (
+          <g key={i}>
+            <line x1={G} x2={L - D} y1={y(v)} y2={y(v)} stroke="#f1f5f9" />
+            <text x={G - 4} y={y(v) + 3} fontSize="10" textAnchor="end" fill="#94a3b8">{nombre(v, dec)}</text>
+          </g>
+        ))}
+        {[s1, s2].filter((s) => s.length > 0).map((s, k) => (
+          <g key={k}>
+            <path d={trace(s)} fill="none" stroke={k ? '#94a3b8' : '#2563eb'} strokeWidth="2" />
+            {s.map((p, i) => (
+              <circle key={i} cx={x(p.jour)} cy={y(p.valeur)} r="3" fill={k ? '#94a3b8' : '#2563eb'}>
+                <title>{`${formatDateShort(p.jour)} : ${nombre(p.valeur, dec)}`}</title>
+              </circle>
+            ))}
+          </g>
+        ))}
+        <text x={G} y={H - 6} fontSize="10" fill="#94a3b8">{formatDateShort(s1[0].jour)}</text>
+        <text x={L - D} y={H - 6} fontSize="10" textAnchor="end" fill="#94a3b8">{formatDateShort(s1[s1.length - 1].jour)}</text>
+      </svg>
+    </div>
+  )
+}
+
+// ── Saisir des résultats ────────────────────────────────────────────────────
+
+function FormulaireMesure({ config, aujourdhui, onEnregistrer }: {
+  config: ConfigSpecialite; aujourdhui: string
+  onEnregistrer: (values: Record<string, number>, jour: string) => Promise<boolean>
+}) {
+  const [jour, setJour] = useState(aujourdhui)
+  const [saisie, setSaisie] = useState<Record<string, string>>({})
+  const [enCours, setEnCours] = useState(false)
+  const values = valeursSaisies(saisie, config.indicateurs.map((i) => i.key))
+  const vide = Object.keys(values).length === 0
+
+  return (
+    <div className="rounded-lg bg-gray-50 p-3 space-y-2">
+      <label className="flex items-center gap-2 text-xs text-gray-600">
+        Date du résultat
+        <input type="date" value={jour} max={aujourdhui} onChange={(e) => setJour(e.target.value || aujourdhui)}
+          className="border border-gray-200 rounded-md px-2 py-1 text-xs bg-white" />
+      </label>
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+        {config.indicateurs.map((i) => (
+          <label key={i.key} className="block">
+            <span className="block text-[11px] text-gray-500 mb-0.5">{i.label}</span>
+            <span className="relative block">
+              <input type="text" inputMode="decimal" value={saisie[i.key] ?? ''}
+                onChange={(e) => setSaisie((s) => ({ ...s, [i.key]: e.target.value }))}
+                className="w-full border border-gray-200 rounded-md pl-2 pr-12 py-1.5 text-sm bg-white" />
+              <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-gray-400">{i.unit}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      <button disabled={vide || enCours}
+        onClick={async () => {
+          setEnCours(true)
+          const ok = await onEnregistrer(values, jour)
+          setEnCours(false)
+          if (ok) setSaisie({})
+        }}
+        className="text-xs font-medium bg-primary-500 text-white rounded-lg px-3 py-1.5 hover:bg-primary-600 transition disabled:opacity-50">
+        {enCours ? 'Enregistrement…' : 'Enregistrer'}
+      </button>
+    </div>
+  )
+}
+
+// ── Une fiche de traitement ─────────────────────────────────────────────────
+
+function BlocFiche({ fiche, faits, onEnregistrer }: {
+  fiche: FicheSuivi; faits: FaitSuivi[]; onEnregistrer: (d: Record<string, unknown>) => Promise<boolean>
+}) {
+  const { actuelle, anciennes } = ficheEnVigueur(faits, fiche.cle)
+  const [edition, setEdition] = useState(false)
+  const [brouillon, setBrouillon] = useState<Record<string, string>>({})
+  const [enCours, setEnCours] = useState(false)
+  const resume = resumeFiche(fiche, actuelle?.donnees)
+
+  const ouvrir = () => {
+    const d = (actuelle?.donnees ?? {}) as Record<string, unknown>
+    setBrouillon(Object.fromEntries(fiche.champs.map((c) => [c.cle, String(d[c.cle] ?? '')])))
+    setEdition(true)
+  }
+
+  return (
+    <div className="border-t border-gray-100 pt-3">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[11px] font-medium text-gray-400">{fiche.titre}</p>
+          {resume ? (
+            <p className="text-sm text-gray-800">
+              {resume}
+              <span className="text-[11px] text-gray-400"> — depuis le {formatDateShort(jourDe(actuelle!.created_at))}
+                {anciennes.length > 0 && ` · ${anciennes.length} version${anciennes.length > 1 ? 's' : ''} précédente${anciennes.length > 1 ? 's' : ''}`}
+              </span>
+            </p>
+          ) : (
+            <p className="text-sm text-gray-400">Rien en cours.</p>
+          )}
+        </div>
+        {!edition && (
+          <button onClick={ouvrir} className="shrink-0 text-xs text-primary-600 hover:underline">
+            {resume ? 'Modifier' : 'Renseigner'}
+          </button>
+        )}
+      </div>
+      {edition && (
+        <div className="mt-2 rounded-lg bg-gray-50 p-3 space-y-2">
+          {fiche.champs.map((c) => (
+            <div key={c.cle}>
+              <p className="text-[11px] text-gray-500 mb-1">{c.label}</p>
+              {c.choix ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {c.choix.map((v) => (
+                    <button key={v} type="button"
+                      onClick={() => setBrouillon((b) => ({ ...b, [c.cle]: b[c.cle] === v ? '' : v }))}
+                      className={`text-xs rounded-full border px-2.5 py-1 transition ${brouillon[c.cle] === v ? 'bg-primary-500 border-primary-500 text-white' : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'}`}>
+                      {v}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <input type="text" value={brouillon[c.cle] ?? ''} placeholder={c.aide}
+                  onChange={(e) => setBrouillon((b) => ({ ...b, [c.cle]: e.target.value }))}
+                  className="w-full border border-gray-200 rounded-md px-2 py-1.5 text-sm bg-white" />
+              )}
+            </div>
+          ))}
+          <div className="flex flex-wrap gap-2 pt-1">
+            <button disabled={enCours}
+              onClick={async () => {
+                setEnCours(true)
+                const d = Object.fromEntries(Object.entries(brouillon).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v))
+                const ok = await onEnregistrer(d)
+                setEnCours(false)
+                if (ok) setEdition(false)
+              }}
+              className="text-xs font-medium bg-primary-500 text-white rounded-lg px-3 py-1.5 hover:bg-primary-600 transition disabled:opacity-50">
+              {enCours ? 'Enregistrement…' : 'Enregistrer'}
+            </button>
+            {resume && (
+              <button disabled={enCours}
+                onClick={async () => {
+                  if (!confirm(`Noter qu’il n’y a plus d’${fiche.titre.toLowerCase()} en cours ? L’historique est conservé.`)) return
+                  setEnCours(true)
+                  const ok = await onEnregistrer({})
+                  setEnCours(false)
+                  if (ok) setEdition(false)
+                }}
+                className="text-xs text-gray-600 border border-gray-200 rounded-lg px-3 py-1.5 hover:bg-white transition">
+                Arrêté
+              </button>
+            )}
+            <button onClick={() => setEdition(false)} className="text-xs text-gray-500 hover:underline">Annuler</button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ── À faire ─────────────────────────────────────────────────────────────────
+
+function AFaire({ nom, etats, aujourdhui, onFait, onSaisir, onDesactiver }: {
+  nom: string
+  etats: ReturnType<typeof etatEcheances>
+  aujourdhui: string
+  onFait: (echeance: string, jour: string) => Promise<boolean>
+  onSaisir: () => void
+  onDesactiver: () => void
+}) {
+  const [voirAJour, setVoirAJour] = useState(false)
+  const [datant, setDatant] = useState<string | null>(null)
+  const [jour, setJour] = useState(aujourdhui)
+  const aFaire = etats.filter((e) => e.statut !== 'a_jour')
+  const aJour = etats.filter((e) => e.statut === 'a_jour')
+  const pastille = { en_retard: 'bg-red-500', jamais: 'bg-gray-300', bientot: 'bg-amber-400', a_jour: 'bg-green-500' } as const
+  const visibles = voirAJour ? etats : aFaire
+
+  return (
+    <div className="border-t border-gray-100 pt-3">
+      <div className="flex items-center justify-between gap-2 mb-1.5">
+        <p className="text-[11px] font-medium text-gray-400">À faire — {nom}</p>
+        <button onClick={onDesactiver} className="text-[11px] text-gray-400 hover:underline">Désactiver</button>
+      </div>
+      {aFaire.length === 0 && !voirAJour && (
+        <p className="text-sm text-green-700 flex items-center gap-1"><Check className="h-4 w-4" /> Tout est à jour.</p>
+      )}
+      <ul className="space-y-1">
+        {visibles.map((e) => (
+          <li key={e.echeance.cle} className="flex items-start gap-2 text-sm">
+            <span className={`h-2 w-2 rounded-full shrink-0 mt-1.5 ${pastille[e.statut]}`} />
+            {/* La date passe à la ligne sur un téléphone plutôt que d'être
+                coupée : « En retard depuis le… » ne dit pas depuis quand. */}
+            <span className="flex-1 min-w-0">
+              <span className="font-medium text-gray-800">{e.echeance.label}</span>{' '}
+              <span className={`text-[11px] ${e.statut === 'en_retard' ? 'text-red-600' : 'text-gray-500'}`}>
+                {phraseEcheance(e, formatDateShort)}
+              </span>
+            </span>
+            <span className="shrink-0">
+              {e.echeance.source === 'mesure' ? (
+                <button onClick={onSaisir} className="text-[11px] text-primary-600 hover:underline">Saisir le résultat</button>
+              ) : datant === e.echeance.cle ? (
+                <span className="inline-flex items-center gap-1">
+                  <input type="date" value={jour} max={aujourdhui} onChange={(ev) => setJour(ev.target.value || aujourdhui)}
+                    className="border border-gray-200 rounded px-1 py-0.5 text-[11px]" />
+                  <button onClick={async () => { if (await onFait(e.echeance.cle, jour)) setDatant(null) }}
+                    className="text-[11px] font-medium text-white bg-primary-500 rounded px-2 py-0.5">OK</button>
+                  <button onClick={() => setDatant(null)} className="text-[11px] text-gray-400">Annuler</button>
+                </span>
+              ) : (
+                <button onClick={() => { setJour(aujourdhui); setDatant(e.echeance.cle) }}
+                  className="text-[11px] text-primary-600 hover:underline">Fait</button>
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {aJour.length > 0 && (
+        <button onClick={() => setVoirAJour(!voirAJour)} className="mt-1.5 text-[11px] text-gray-500 hover:underline">
+          {voirAJour ? 'Masquer ce qui est à jour' : `${aJour.length} examen${aJour.length > 1 ? 's' : ''} à jour`}
+        </button>
+      )}
+    </div>
+  )
+}

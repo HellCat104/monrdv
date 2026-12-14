@@ -14,6 +14,7 @@ import { getCabinetLogoUrl } from '@/lib/cabinet-logo-server'
 import { COLONNES_EN_TETE, lignesEnTete } from '@/lib/document-entete'
 import { estPhotoClinique } from '@/lib/cartographie'
 import { EnTeteDocument } from '@/components/shared/EnTeteDocument'
+import { avecIndicateursDeSpecialite } from '@/lib/specialites'
 
 interface Props { params: { id: string } }
 export const dynamic = 'force-dynamic'
@@ -89,7 +90,7 @@ export default async function DossierPage({ params }: Props) {
   const aptDate = new Map<string, string>()
   for (const a of appointments) aptDate.set(a.id, `${formatDateShort(a.date)} ${formatTime(a.time)}`)
   const totalPaid = appointments.reduce((s, a) => s + (a.amount_paid ?? 0), 0)
-  const vitalDefs = allVitalDefs((doctor.custom_vitals as VitalDef[] | null) ?? [])
+  const vitalDefs = avecIndicateursDeSpecialite(allVitalDefs((doctor.custom_vitals as VitalDef[] | null) ?? []), [doctor.specialty as string | null])
   const vitalLabel = (k: string) => vitalDefs.find((v) => v.key === k)?.label || k
   const vitalUnit = (k: string) => vitalDefs.find((v) => v.key === k)?.unit || ''
 

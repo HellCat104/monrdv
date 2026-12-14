@@ -8,6 +8,7 @@ import { colonneAbsente, tableAbsente } from '@/lib/migrations'
 import { isDentalDoctor } from '@/lib/dental'
 import { risquesActifs, aVerifier, anamneseRemplie, anamneseAncienne } from '@/lib/anamnese'
 import { isGeneralDoctor, isGastroDoctor, isDermatoDoctor, specialitesDu } from '@/types'
+import { brancheSpecialite, avecIndicateursDeSpecialite } from '@/lib/specialites'
 import { preparerUn } from '@/lib/preparation-serveur'
 import { getNowInMaroc } from '@/lib/utils'
 import { format } from 'date-fns'
@@ -78,6 +79,9 @@ export default async function ConsultationPage({ params }: { params: { id: strin
     // généraliste travaille dans l'interface de dermatologie (choix du 7 déc.
     // 2026). Avant la phase 3, il n'avait que la note libre.
     isDermatoDoctor(specialites) ? `/dermato/consultation/${patient.id}?apt=${apt.id}${retourIci}`
+    // Les branches de spécialité (14 déc. 2026) passent avant le généraliste,
+    // pour la même raison que la dermatologie.
+    : brancheSpecialite(specialites) ? `/specialite/consultation/${patient.id}?apt=${apt.id}${retourIci}`
     : isGeneralDoctor(specialites) ? `/generaliste/consultation/${patient.id}?apt=${apt.id}${retourIci}`
     : isGastroDoctor(specialites) ? `/gastro/consultation/${patient.id}?apt=${apt.id}${retourIci}`
     // Le dentiste avait sa consultation structurée (motif, examen, diagnostic,
@@ -179,7 +183,7 @@ export default async function ConsultationPage({ params }: { params: { id: strin
       )
     : null
 
-  const vitalDefsAll = allVitalDefs((doctor.custom_vitals as VitalDef[] | null) ?? [])
+  const vitalDefsAll = avecIndicateursDeSpecialite(allVitalDefs((doctor.custom_vitals as VitalDef[] | null) ?? []), specialites)
   // Chez le dentiste, la carte « Constantes » s'affiche toujours : sans
   // réglage (ou avec une liste vide), il reçoit ses constantes par défaut —
   // tension, pouls, glycémie, douleur — celles qu'on vérifie avant d'anesthésier.

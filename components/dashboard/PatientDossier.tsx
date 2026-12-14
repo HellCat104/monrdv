@@ -35,6 +35,8 @@ import BlocConsultationsDentaires from '@/components/dashboard/BlocConsultations
 import HistoriqueVisites from '@/components/dentaire/HistoriqueVisites'
 import PanneauContexteDent from '@/components/dentaire/PanneauContexteDent'
 import BlocGeneraliste from '@/components/dashboard/BlocGeneraliste'
+import CarteSuivi from '@/components/specialite/CarteSuivi'
+import { brancheSpecialite } from '@/lib/specialites'
 import SuiviPoids from '@/components/gastro/SuiviPoids'
 import SynthesePathologie from '@/components/gastro/SynthesePathologie'
 import SyntheseDermato from '@/components/dermato/SyntheseDermato'
@@ -355,7 +357,7 @@ export default function PatientDossier({
     // Le généraliste en fait partie depuis la v96 : sans lui, sa chronologie
     // s'affichait sans ses propres consultations, ce qui est pire que pas de
     // chronologie du tout.
-    if (isGastroDoctor(specialties) || isDentalDoctor(specialties) || isGeneralDoctor(specialties) || isDermatoDoctor(specialties)) {
+    if (isGastroDoctor(specialties) || isDentalDoctor(specialties) || isGeneralDoctor(specialties) || isDermatoDoctor(specialties) || brancheSpecialite(specialties)) {
       const [consRes, endoRes] = await Promise.all([
         supabase.from('consultations').select('id, date_consultation, motif, statut').eq('patient_id', patient.id),
         supabase.from('endoscopies').select('id, date_examen, type_examen, conclusion, statut').eq('patient_id', patient.id),
@@ -915,6 +917,9 @@ export default function PatientDossier({
   const estGastro = isGastroDoctor(specialties)
   const estGeneraliste = isGeneralDoctor(specialties)
   const estDermato = isDermatoDoctor(specialties)
+  // Les branches de spécialité du chantier du 14 déc. 2026 (endocrinologie
+  // d'abord). La dermatologie garde la priorité, comme sur le généraliste.
+  const brancheSpe = estDermato ? null : brancheSpecialite(specialties)
 
   // La chronologie ne coûte aucune requête : elle remet en ordre ce que le
   // dossier a déjà chargé pour ses autres onglets.
@@ -931,7 +936,7 @@ export default function PatientDossier({
   // généraliste n'a pas, arrivent simplement vides.
   // La dermatologie aussi : un psoriasis, une acné sous isotrétinoïne, un
   // suivi de nævus se relisent dans l'ordre, traitement après traitement.
-  const avecChronologie = estGastro || estDentiste || estGeneraliste || estDermato
+  const avecChronologie = estGastro || estDentiste || estGeneraliste || estDermato || !!brancheSpe
   // Les photographies cliniques (dermatologie, v114) ont leur onglet, avec
   // consentement, floutage et comparaison : elles ne se mêlent ni aux
   // documents, ni à la chronologie, ni à la synthèse imprimable.
@@ -1579,7 +1584,25 @@ export default function PatientDossier({
                 geste de la consultation, pas le dernier. */}
             {/* Médecin à la fois généraliste et dermatologue : l'interface de
                 dermatologie l'emporte (choix du 7 déc. 2026). */}
-            {estGeneraliste && !estDermato && <BlocGeneraliste patientId={patient.id} doctorId={doctorId} />}
+            {estGeneraliste && !estDermato && !brancheSpe && <BlocGeneraliste patientId={patient.id} doctorId={doctorId} />}
+
+            {/* BRANCHES DE SPÉCIALITÉ : « où en est ce patient ? » en tête —
+                ses chiffres, son traitement en cours, ce qui est à faire —,
+                puis la consultation de la spécialité et les documents. */}
+            {brancheSpe && (
+              <>
+                <CarteSuivi
+                  config={brancheSpe}
+                  patientId={patient.id}
+                  doctorId={doctorId}
+                  mesures={vitals as unknown as { measured_at: string; values: Record<string, unknown> }[]}
+                  onMesure={(ligne) => setVitals((prev) => [ligne as unknown as VitalSign, ...prev]
+                    .sort((a, b) => String(b.measured_at).localeCompare(String(a.measured_at))))}
+                />
+                <BlocGeneraliste patientId={patient.id} doctorId={doctorId} branche="specialite"
+                  titreBloc={`Consultations — ${brancheSpe.nom}`} aideConsultation={brancheSpe.aideConsultation} />
+              </>
+            )}
 
             {/* DERMATOLOGIE : la synthèse en tête — quand l'a-t-on vu, quel
                 terrain, qu'a-t-il déjà pris — puis les pathologies suivies
