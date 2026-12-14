@@ -361,7 +361,7 @@ patient « Yassine ESSAI Otite » (5 ans) : perte auditive « OD 35 · OG 30 dB 
 (contrôle à un mois signalé en retard), suivi de l'otite séromuqueuse, consultation et compte rendu
 avec « Perte auditive moyenne : OD 35 dB · OG 30 dB » sur une ligne. Ben Ali remis en Dentiste.
 
-## Phase 8 — urologie (14 déc. 2026, en local, NON POUSSÉE)
+## Phase 8 — urologie (14 déc. 2026, VALIDÉE, EN LIGNE)
 
 Livré :
 - carte « Suivi — Urologie » : PSA, débit maximal (Qmax), résidu post-mictionnel ; volume prostatique
@@ -392,6 +392,42 @@ Tests : 8 tests urologie (400 au total, tout passe) ; v128 rejouée sur PGlite (
 carte essayée dans le navigateur (sonde en rouge, IPSS recalculé depuis « Calculer », sonde retirée,
 téléphone 375 px).
 
+En production (14 déc.) : poussée f1db0cd ; v128 passée (Success, 2749 octets identiques ; urologue
+ouvert, NEUROLOGUE FERMÉ, psychiatre fermé). Essai réel sur Ben Ali passé temporairement en Urologue,
+patient « Hassan ESSAI Prostate » (68 ans) : PSA 3,4, Qmax 8,5, résidu 120 ; sonde JJ gauche à retirer
+avant le 10/12 → « RETRAIT DÉPASSÉ » en rouge (rgb 185,28,28) ; IPSS 15/35 ; consultation « Troubles
+urinaires (prostate) » et compte rendu avec la sonde en première ligne. Ben Ali remis en Dentiste.
+
+## Phase 9 — psychiatrie (14 déc. 2026, en local, NON POUSSÉE)
+
+Livré :
+- carte « Suivi — Psychiatrie » : poids et tension ; lithiémie, glycémie, triglycérides dès qu'ils sont
+  mesurés ;
+- fiche « Traitement psychotrope » (molécules et posologie, depuis quand, observance), reprise en tête de
+  la consultation ;
+- fiche facultative « Risque suicidaire » (niveau, idées, plan de sécurité remis, entourage informé),
+  datée, EN ROUGE si le risque est élevé ou s'il y a un plan ;
+- questionnaires libres d'usage : PHQ-9 (dépression) et GAD-7 (anxiété), chacun avec son suivi. La
+  question 9 du PHQ-9 (idées de mort) déclenche une ALERTE en rouge quel que soit le total, pendant le
+  calcul, sur la carte et dans la consultation ;
+- suivis : dépression (PHQ-9 chaque mois), troubles anxieux (GAD-7 tous les 3 mois), lithium
+  (lithiémie, créatinine, TSH tous les 6 mois), antipsychotique (poids et tension 3 mois ; glycémie,
+  lipides, ECG 1 an) ;
+- consultation : « Entretien », « Examen psychiatrique », « Évaluation du risque » ; 6 trames (première
+  consultation, épisode dépressif, troubles anxieux, bipolaire, psychose, addictions), chacune avec la
+  ligne « Risque suicidaire ».
+
+Ajout au socle : un questionnaire peut porter une alerte tirée d'une réponse précise (`alerte`).
+
+Écarté : MADRS et échelles protégées, diagnostic proposé, « score de risque suicidaire » calculé.
+
+Migration **v129** : ouverture de la branche (« psychiatr » : psychiatre, pédopsychiatre,
+neuropsychiatre ; psychologue, psychomotricien, psychothérapeute fermés). Aucune table modifiée.
+
+Tests : 9 tests psychiatrie (410 au total, tout passe) ; v129 rejouée sur PGlite (47/47) ; build OK ;
+carte essayée dans le navigateur (risque en rouge, alerte question 9 qui apparaît et disparaît pendant
+le calcul, téléphone 375 px).
+
 ## Suivi
 
 - [x] Phase 0 — 14 déc. 2026
@@ -402,4 +438,5 @@ téléphone 375 px).
 - [x] Phase 5 — rhumatologie — validée, en ligne (14 déc. 2026)
 - [x] Phase 6 — ophtalmologie — validée, en ligne (14 déc. 2026)
 - [x] Phase 7 — ORL — validée, en ligne (14 déc. 2026)
-- [x] Phase 8 — urologie, en local (14 déc. 2026) — en attente de validation
+- [x] Phase 8 — urologie — validée, en ligne (14 déc. 2026)
+- [x] Phase 9 — psychiatrie, en local (14 déc. 2026) — en attente de validation

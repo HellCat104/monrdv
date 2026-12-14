@@ -572,6 +572,8 @@ function BlocScore({ score, faits, contexte, onEnregistrer, demande = false, onD
   const fr = (v: number) => v.toLocaleString('fr-FR', { minimumFractionDigits: score.decimales ?? 0, maximumFractionDigits: score.decimales ?? 0 })
   const surMax = score.max != null ? <span className="text-gray-400"> / {score.max}</span> : null
   const articulaires = score.items.filter((it) => it.articulations)
+  const alerteDernier = dernier ? score.alerte?.((dernier.fait.donnees?.reponses ?? {}) as ReponsesScore) : null
+  const alerteEnCours = score.alerte?.(reponses) ?? null
 
   return (
     <div className="border-t border-gray-100 pt-3">
@@ -588,6 +590,7 @@ function BlocScore({ score, faits, contexte, onEnregistrer, demande = false, onD
                 </span>
               </p>
               <p className="text-[11px] text-gray-500">{score.lecture(dernier.total, contexte)}</p>
+              {alerteDernier && <p className="text-[11px] font-medium text-red-700">{alerteDernier}</p>}
             </>
           ) : (
             <p className="text-sm text-gray-400">Jamais calculé.</p>
@@ -643,7 +646,10 @@ function BlocScore({ score, faits, contexte, onEnregistrer, demande = false, onD
               {score.calculer ? 'Résultat' : 'Total'} : <span className="font-semibold">{valeur != null ? fr(valeur) : '—'}</span>{surMax}
             </p>
             {complet && valeur != null
-              ? <p className="text-[11px] text-gray-600">{score.lecture(valeur, contexte)}</p>
+              ? <>
+                <p className="text-[11px] text-gray-600">{score.lecture(valeur, contexte)}</p>
+                {alerteEnCours && <p className="text-[11px] font-medium text-red-700">{alerteEnCours}</p>}
+              </>
               : <p className="text-[11px] text-gray-400">{score.calculer ? 'Complétez les valeurs pour lire le résultat.' : 'Répondez à toutes les questions à choix pour lire le résultat.'}</p>}
             <p className="text-[10px] text-gray-400 mt-0.5">{score.reference}</p>
           </div>

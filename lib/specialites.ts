@@ -39,6 +39,7 @@ import { RHUMATO } from '@/lib/specialite-rhumato'
 import { OPHTALMO } from '@/lib/specialite-ophtalmo'
 import { ORL } from '@/lib/specialite-orl'
 import { UROLOGIE } from '@/lib/specialite-uro'
+import { PSYCHIATRIE } from '@/lib/specialite-psy'
 
 export type CleBranche =
   | 'endocrino' | 'cardio' | 'gyneco' | 'pneumo' | 'rhumato'
@@ -516,6 +517,10 @@ export interface ScoreSuivi {
   calculer?: (reponses: ReponsesScore) => number | null
   /** Décimales affichées (un DAS28 se lit à 2 décimales). */
   decimales?: number
+  /** Une alerte tirée d'une RÉPONSE précise, quel que soit le total (la
+   *  question 9 du PHQ-9 : idées de mort) — affichée en rouge sur la carte et
+   *  reprise dans la consultation. Null si rien à signaler. */
+  alerte?: (reponses: ReponsesScore) => string | null
   /** Ne jamais reprendre les réponses du calcul précédent : un décompte
    *  articulaire ou une EVA d'il y a trois mois ne décrit pas aujourd'hui. */
   repartDeZero?: boolean
@@ -633,7 +638,8 @@ export function lignesConsultation(config: ConfigSpecialite, faits: FaitSuivi[],
     const v = dernier.total.toLocaleString('fr-FR', { minimumFractionDigits: dec, maximumFractionDigits: dec })
     const nom = sc.nom.split(' — ')[0]
     const quand = dernier.fait.fait_le !== aujourdhui ? ` (le ${jjmmaaaa(dernier.fait.fait_le)})` : ''
-    return `${nom} : ${v}${sc.max != null ? ` / ${sc.max}` : ''}${quand} — ${sc.lecture(dernier.total, contexte)}`
+    const alerte = sc.alerte?.((dernier.fait.donnees?.reponses ?? {}) as ReponsesScore)
+    return `${nom} : ${v}${sc.max != null ? ` / ${sc.max}` : ''}${quand} — ${sc.lecture(dernier.total, contexte)}${alerte ? ` ${alerte}` : ''}`
   })
   return [...fiches, ...scores].filter(Boolean)
 }
@@ -648,7 +654,7 @@ export function lignesConsultation(config: ConfigSpecialite, faits: FaitSuivi[],
  *
  *  Doit rester synchronisée avec brancheDeveloppee() (lib/plan.ts) et la
  *  fonction SQL branche_developpee (v121 et suivantes). */
-export const BRANCHES_SPECIALITE: ConfigSpecialite[] = [ENDOCRINO, CARDIO, GYNECO, PNEUMO, RHUMATO, OPHTALMO, ORL, UROLOGIE]
+export const BRANCHES_SPECIALITE: ConfigSpecialite[] = [ENDOCRINO, CARDIO, GYNECO, PNEUMO, RHUMATO, OPHTALMO, ORL, UROLOGIE, PSYCHIATRIE]
 
 /** La branche de spécialité d'un médecin, s'il en a une. Un médecin à deux
  *  spécialités prend la première reconnue dans l'ordre de ses libellés. */
