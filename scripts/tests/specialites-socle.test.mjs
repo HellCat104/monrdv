@@ -162,3 +162,16 @@ test('configuration endocrinologie : cohérente avec elle-même', () => {
   }
   assert.ok(ENDOCRINO.trames.length >= 4 && ENDOCRINO.trames.length <= 6)
 })
+
+test('compte rendu : les questions des trames endocrino restées vides ne s’impriment pas', async () => {
+  const { sansQuestionsVides } = await import('./dermato.js')
+  for (const t of ENDOCRINO.trames) for (const [cle, texte] of Object.entries(t.champs)) {
+    if (cle === 'motif') continue
+    assert.equal(sansQuestionsVides(texte), '', `${t.cle}/${cle}`)
+  }
+  const histoire = ENDOCRINO.trames[0].champs.histoire.replace('Ancienneté du diabète :', 'Ancienneté du diabète : 8 ans')
+  assert.equal(sansQuestionsVides(histoire), 'Ancienneté du diabète : 8 ans')
+  // Les constantes reprises du dossier ne sont pas des questions.
+  const mesures = 'Poids : 84 kg — -2 depuis le 12/08/2026\nHbA1c : 6,9 %'
+  assert.equal(sansQuestionsVides(mesures), mesures)
+})

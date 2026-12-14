@@ -16,11 +16,11 @@ import { notFound, redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { canAccess } from '@/lib/plan'
 import { VITAL_DEFS, specialitesDu, RECALL_OUVERTS } from '@/types'
-import { formatDateFr, getNowInMaroc } from '@/lib/utils'
+import { formatDateFr, formatDateShort, getNowInMaroc } from '@/lib/utils'
 import { format } from 'date-fns'
 import ConsultationStructuree from '@/components/consultation/ConsultationStructuree'
 import DossierDeConsultation, { type DonneesDossier } from '@/components/consultation/DossierDeConsultation'
-import { brancheSpecialite, avecIndicateursDeSpecialite } from '@/lib/specialites'
+import { brancheSpecialite, avecIndicateursDeSpecialite, serie, arrondir, type Mesure } from '@/lib/specialites'
 import { lireSansRetires } from '@/lib/motifs-dossier'
 
 /** D'où l'on vient. Une adresse du site, jamais une URL externe : un `back`
@@ -100,7 +100,9 @@ export default async function PageConsultationSpecialite({
     supabase.from('patients').select('emergency_contact, emergency_phone').eq('id', patient.id).eq('doctor_id', doctor.id).maybeSingle(),
     supabase.from('vital_signs').select('values, measured_at')
       .eq('doctor_id', doctor.id).eq('patient_id', patient.id)
-      .order('measured_at', { ascending: false }).limit(2),
+      // Assez de prises pour retrouver la dernière valeur de chaque chiffre
+      // (un LDL d'il y a quatre mois, une TSH annuelle).
+      .order('measured_at', { ascending: false }).limit(60),
     supabase.from('recalls').select('id, due_date, reason')
       .eq('doctor_id', doctor.id).eq('patient_id', patient.id).in('status', RECALL_OUVERTS)
       .order('due_date', { ascending: true }),
@@ -124,21 +126,30 @@ export default async function PageConsultationSpecialite({
   // s'il remesure. Chez le généraliste c'est la TENSION qui compte le plus —
   // on affiche donc l'écart avec la prise précédente pour elle aussi, pas
   // seulement pour le poids.
-  const valeurs = (cst.data?.[0]?.values ?? null) as Record<string, number> | null
-  const precedentes = (cst.data?.[1]?.values ?? null) as Record<string, number> | null
-  const lignes = valeurs
-    ? avecIndicateursDeSpecialite(VITAL_DEFS, specialitesDu(doctor)).filter((d) => typeof valeurs[d.key] === 'number')
-        .map((d) => {
-          const base = `${d.label} : ${valeurs[d.key]} ${d.unit}`
-          // Un report de deux mesures, pas une interprétation : on affiche
-          // l'écart, on ne le qualifie pas.
-          const suivies = ['weight', 'systolic', 'diastolic']
-          if (!suivies.includes(d.key) || typeof precedentes?.[d.key] !== 'number' || !cst.data?.[1]) return base
-          const delta = Math.round((valeurs[d.key] - precedentes[d.key]) * 10) / 10
-          if (delta === 0) return `${base} (stable depuis le ${formatDateFr(cst.data[1].measured_at)})`
-          return `${base} (${delta > 0 ? '+' : ''}${delta} depuis le ${formatDateFr(cst.data[1].measured_at)})`
-        })
-    : []
+  // Les CHIFFRES DE LA SPÉCIALITÉ, chacun à sa dernière valeur connue — pas
+  // seulement ceux de la dernière prise : un LDL du bilan d'août compte encore
+  // en décembre. Daté s'il n'est pas d'aujourd'hui, avec l'écart à la valeur
+  // précédente (un report, jamais une interprétation). Virgule décimale.
+  const mesures = (cst.data ?? []) as unknown as Mesure[]
+  const lignes = avecIndicateursDeSpecialite(VITAL_DEFS, specialitesDu(doctor))
+    .map((d) => {
+      const dec = branche.indicateurs.find((i) => i.key === d.key)?.decimales ?? 1
+      const s = serie(mesures, d.key)
+      const der = s[s.length - 1]
+      if (!der) return null
+      const fr = (v: number) => v.toLocaleString('fr-FR', { maximumFractionDigits: dec })
+      let ligne = `${d.label} : ${fr(der.valeur)} ${d.unit}`
+      if (der.jour !== aujourdhui) ligne += ` (le ${formatDateShort(der.jour)})`
+      const pre = s[s.length - 2]
+      if (pre) {
+        const ecart = arrondir(der.valeur - pre.valeur, dec)
+        ligne += ecart === 0
+          ? ` — stable depuis le ${formatDateShort(pre.jour)}`
+          : ` — ${ecart > 0 ? '+' : ''}${fr(ecart)} depuis le ${formatDateShort(pre.jour)}`
+      }
+      return ligne
+    })
+    .filter((l): l is string => !!l)
 
   const antecedents = [
     (patient.chronic_conditions ?? '').trim(),

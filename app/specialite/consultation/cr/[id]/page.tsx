@@ -10,6 +10,7 @@ import { specialitesDu } from '@/types'
 import { COLONNES_EN_TETE, lignesEnTete } from '@/lib/document-entete'
 import { getCabinetLogoUrl } from '@/lib/cabinet-logo-server'
 import { brancheSpecialite } from '@/lib/specialites'
+import { sansQuestionsVides } from '@/lib/dermato'
 import { formatDateFr } from '@/lib/utils'
 import DocumentGastro from '@/components/gastro/DocumentGastro'
 
@@ -43,7 +44,9 @@ export default async function PageCrSpecialite({ params, searchParams }: { param
 
   const dossier = c as Record<string, unknown>
   const blocs = branche.rubriques
-    .map((r) => ({ titre: r.label, texte: String(dossier[r.cle] ?? '').trim() }))
+    // Les questions de trame restées sans réponse ne s'impriment pas : le
+    // compte rendu ne contient que ce qui a été dit.
+    .map((r) => ({ titre: r.label, texte: sansQuestionsVides(String(dossier[r.cle] ?? '')).trim() }))
     .filter((b) => b.texte)
   if (c.prochain_controle) {
     blocs.push({ titre: 'Prochain contrôle', texte: `Prévu le ${formatDateFr(c.prochain_controle)}.` })
