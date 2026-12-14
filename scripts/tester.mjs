@@ -74,6 +74,7 @@ const MODULES = [
   'lib/specialite-rhumato.ts',
   'lib/specialite-ophtalmo.ts',
   'lib/specialite-orl.ts',
+  'lib/specialite-uro.ts',
 ]
 
 rmSync(atelier, { recursive: true, force: true })

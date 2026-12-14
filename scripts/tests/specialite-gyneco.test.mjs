@@ -18,7 +18,7 @@ test('branche : gynécologue et obstétricien reconnus', () => {
     assert.equal(brancheSpecialite([s])?.cle, 'gyneco', s)
     assert.equal(brancheDeveloppee([s]), true, s)
   }
-  for (const s of ['Sage-femme', 'Urologue']) assert.equal(brancheDeveloppee([s]), false, s)
+  for (const s of ['Sage-femme', 'Néphrologue']) assert.equal(brancheDeveloppee([s]), false, s)
 })
 
 test('terme : SA révolues + jours, date prévue = DDR + 280 j', () => {

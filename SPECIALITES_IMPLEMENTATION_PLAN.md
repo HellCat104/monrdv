@@ -326,7 +326,7 @@ sur Ben Ali passé temporairement en Ophtalmologue, patient « Ahmed ESSAI Glauc
 « Glaucome — suivi » et compte rendu « Ophtalmologue ». Amélioration relevée : six lignes de constantes
 (AV OD, AV OG, PIO OD…) → regroupées par paire en phase 7. Ben Ali remis en Dentiste.
 
-## Phase 7 — ORL (14 déc. 2026, en local, NON POUSSÉE)
+## Phase 7 — ORL (14 déc. 2026, VALIDÉE, EN LIGNE)
 
 Livré :
 - carte « Suivi — ORL » : perte auditive moyenne OREILLE PAR OREILLE sur une tuile (« OD 15 · OG 20 dB »),
@@ -355,6 +355,43 @@ Tests : 8 tests ORL + 1 de regroupement par paire (391 au total, tout passe) ; v
 (39/39, avec le vrai nom « ORL (Oto-rhino-laryngologiste) ») ; build OK ; carte essayée dans le
 navigateur (Epworth qui apparaît avec le suivi du ronflement, appareillage, téléphone 375 px).
 
+En production (14 déc.) : v127 passée (Success, 2707 octets identiques ; « ORL (Oto-rhino-laryngologiste) »
+ouvert, orthophoniste fermé) ; poussée df2623a. Essai réel sur Ben Ali passé temporairement en ORL,
+patient « Yassine ESSAI Otite » (5 ans) : perte auditive « OD 35 · OG 30 dB », aérateurs posés le 20/10
+(contrôle à un mois signalé en retard), suivi de l'otite séromuqueuse, consultation et compte rendu
+avec « Perte auditive moyenne : OD 35 dB · OG 30 dB » sur une ligne. Ben Ali remis en Dentiste.
+
+## Phase 8 — urologie (14 déc. 2026, en local, NON POUSSÉE)
+
+Livré :
+- carte « Suivi — Urologie » : PSA, débit maximal (Qmax), résidu post-mictionnel ; volume prostatique
+  et créatinine dès qu'ils sont mesurés ;
+- fiche « Sonde double J » (côté, pose, date limite de retrait) : « à retirer avant le … », « (dans 7
+  jours) » à l'approche, puis « RETRAIT DÉPASSÉ » EN ROUGE sur la carte et en tête de la consultation ;
+  « Sonde retirée » la clôt ;
+- fiches facultatives « Cancer de la prostate » (ISUP, stade, prise en charge, depuis quand) et
+  « Lithiase urinaire » (siège, taille, nature) ;
+- questionnaires : IPSS (7 questions, libre d'usage) et IIEF-5 (licence à vérifier), chacun avec son
+  suivi ;
+- suivis : hypertrophie de prostate (IPSS 6 mois, PSA et débitmétrie 1 an), cancer de la prostate
+  (PSA 6 mois, IRM 1 an), lithiase (imagerie et créatinine 1 an), dysfonction érectile (IIEF-5 6 mois) ;
+- consultation : rubrique « Échographie et examens au cabinet » ; 6 trames (troubles urinaires, PSA
+  élevé, colique néphrétique, hématurie, infection urinaire, dysfonction érectile).
+
+Ajout au socle : une fiche peut s'afficher en rouge quand elle l'exige (`alerte`).
+
+Défaut évité grâce à l'essai de la v128 : « Neurologue » contient « urolog » — un neurologue serait
+passé en Cabinet complet avec l'interface d'urologie. « urolog » est désormais exigé en début de mot
+(\burolog en JavaScript, \yurolog en SQL), testé des deux côtés.
+
+Écarté : nomogrammes de risque, courbe de débitmétrie, calendrier mictionnel à l'écran.
+
+Migration **v128** : ouverture de la branche (« \yurolog »). Aucune table, aucune ligne modifiée.
+
+Tests : 8 tests urologie (400 au total, tout passe) ; v128 rejouée sur PGlite (42/42) ; build OK ;
+carte essayée dans le navigateur (sonde en rouge, IPSS recalculé depuis « Calculer », sonde retirée,
+téléphone 375 px).
+
 ## Suivi
 
 - [x] Phase 0 — 14 déc. 2026
@@ -364,4 +401,5 @@ navigateur (Epworth qui apparaît avec le suivi du ronflement, appareillage, té
 - [x] Phase 4 — pneumologie — validée, en ligne (14 déc. 2026)
 - [x] Phase 5 — rhumatologie — validée, en ligne (14 déc. 2026)
 - [x] Phase 6 — ophtalmologie — validée, en ligne (14 déc. 2026)
-- [x] Phase 7 — ORL, en local (14 déc. 2026) — en attente de validation
+- [x] Phase 7 — ORL — validée, en ligne (14 déc. 2026)
+- [x] Phase 8 — urologie, en local (14 déc. 2026) — en attente de validation

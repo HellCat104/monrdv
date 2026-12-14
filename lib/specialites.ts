@@ -38,6 +38,7 @@ import { PNEUMO } from '@/lib/specialite-pneumo'
 import { RHUMATO } from '@/lib/specialite-rhumato'
 import { OPHTALMO } from '@/lib/specialite-ophtalmo'
 import { ORL } from '@/lib/specialite-orl'
+import { UROLOGIE } from '@/lib/specialite-uro'
 
 export type CleBranche =
   | 'endocrino' | 'cardio' | 'gyneco' | 'pneumo' | 'rhumato'
@@ -139,6 +140,9 @@ export interface FicheSuivi {
    *  nouvelle consultation (le terme d'une grossesse, le mois d'un
    *  traitement antituberculeux) — et donc le compte rendu. */
   dansConsultation?: boolean
+  /** Le résumé s'affiche en ROUGE quand ceci est vrai (une sonde double J
+   *  dont la date de retrait est dépassée). */
+  alerte?: (donnees: Record<string, unknown>, aujourdhui: string) => boolean
 }
 
 export interface ConfigSpecialite {
@@ -644,7 +648,7 @@ export function lignesConsultation(config: ConfigSpecialite, faits: FaitSuivi[],
  *
  *  Doit rester synchronisée avec brancheDeveloppee() (lib/plan.ts) et la
  *  fonction SQL branche_developpee (v121 et suivantes). */
-export const BRANCHES_SPECIALITE: ConfigSpecialite[] = [ENDOCRINO, CARDIO, GYNECO, PNEUMO, RHUMATO, OPHTALMO, ORL]
+export const BRANCHES_SPECIALITE: ConfigSpecialite[] = [ENDOCRINO, CARDIO, GYNECO, PNEUMO, RHUMATO, OPHTALMO, ORL, UROLOGIE]
 
 /** La branche de spécialité d'un médecin, s'il en a une. Un médecin à deux
  *  spécialités prend la première reconnue dans l'ordre de ses libellés. */

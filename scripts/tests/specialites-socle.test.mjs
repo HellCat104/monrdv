@@ -128,9 +128,9 @@ test('branche : l’endocrinologue est reconnu, et seulement lui', () => {
     assert.equal(brancheSpecialite([s]), null, String(s))
   }
   // Les branches pas encore ouvertes restent fermées.
-  for (const s of ['Urologue', 'Oncologue', 'Psychiatre', 'Psychologue', 'Orthoptiste', 'Orthophoniste', 'Audioprothésiste']) assert.equal(brancheDeveloppee([s]), false, s)
+  for (const s of ['Néphrologue', 'Oncologue', 'Psychiatre', 'Psychologue', 'Orthoptiste', 'Orthophoniste', 'Audioprothésiste']) assert.equal(brancheDeveloppee([s]), false, s)
   assert.equal(brancheSpecialite(specialitesDu({ specialty: 'Endocrinologue', specialties: [] }))?.cle, 'endocrino')
-  assert.deepEqual(BRANCHES_SPECIALITE.map((b) => b.cle), ['endocrino', 'cardio', 'gyneco', 'pneumo', 'rhumato', 'ophtalmo', 'orl'])
+  assert.deepEqual(BRANCHES_SPECIALITE.map((b) => b.cle), ['endocrino', 'cardio', 'gyneco', 'pneumo', 'rhumato', 'ophtalmo', 'orl', 'uro'])
 })
 
 test('catalogue de constantes : les chiffres de la spécialité s’ajoutent, sans doublon, et seulement chez elle', () => {

@@ -432,6 +432,7 @@ function BlocFiche({ fiche, faits, aujourdhui, onEnregistrer, ouverte = false, o
   const [brouillon, setBrouillon] = useState<Record<string, string>>({})
   const [enCours, setEnCours] = useState(false)
   const resume = resumeFiche(fiche, actuelle?.donnees, aujourdhui)
+  const enAlerte = !!resume && !!actuelle?.donnees && !!fiche.alerte?.(actuelle.donnees, aujourdhui)
   const arret = fiche.libelleArret ?? 'Arrêté'
 
   const ouvrir = () => {
@@ -446,9 +447,9 @@ function BlocFiche({ fiche, faits, aujourdhui, onEnregistrer, ouverte = false, o
         <div className="min-w-0">
           <p className="text-[11px] font-medium text-gray-400">{fiche.titre}</p>
           {resume ? (
-            <p className="text-sm text-gray-800">
+            <p className={`text-sm ${enAlerte ? 'text-red-700 font-medium' : 'text-gray-800'}`}>
               {resume}
-              <span className="text-[11px] text-gray-400"> — noté le {formatDateShort(jourDe(actuelle!.created_at))}
+              <span className="text-[11px] font-normal text-gray-400"> — noté le {formatDateShort(jourDe(actuelle!.created_at))}
                 {anciennes.length > 0 && ` · ${anciennes.length} version${anciennes.length > 1 ? 's' : ''} précédente${anciennes.length > 1 ? 's' : ''}`}
               </span>
             </p>
