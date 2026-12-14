@@ -16,6 +16,8 @@ import { AppointmentList, type PaymentPayload } from '@/components/dashboard/App
 import GrowthChart from '@/components/dashboard/GrowthChart'
 import VaccinationCard from '@/components/dashboard/VaccinationCard'
 import MilestonesCard from '@/components/dashboard/MilestonesCard'
+import DepistagesEnfant from '@/components/dashboard/DepistagesEnfant'
+import DosesAuPoids from '@/components/dashboard/DosesAuPoids'
 import DentalChart from '@/components/dashboard/DentalChart'
 import ImagerieDentaire from '@/components/dashboard/ImagerieDentaire'
 import CartographieDermato from '@/components/dermato/CartographieDermato'
@@ -36,7 +38,7 @@ import HistoriqueVisites from '@/components/dentaire/HistoriqueVisites'
 import PanneauContexteDent from '@/components/dentaire/PanneauContexteDent'
 import BlocGeneraliste from '@/components/dashboard/BlocGeneraliste'
 import CarteSuivi from '@/components/specialite/CarteSuivi'
-import { brancheSpecialite } from '@/lib/specialites'
+import { brancheSpecialite, jourDe } from '@/lib/specialites'
 import SuiviPoids from '@/components/gastro/SuiviPoids'
 import SynthesePathologie from '@/components/gastro/SynthesePathologie'
 import SyntheseDermato from '@/components/dermato/SyntheseDermato'
@@ -1860,6 +1862,21 @@ export default function PatientDossier({
               <VaccinationCard key={`v-${patient.id}`} patientId={patient.id} birthDate={editBirthDate} initial={patient.vaccines ?? {}} />
               {suiviDevelopppement && (
                 <MilestonesCard key={`ms-${patient.id}`} patientId={patient.id} birthDate={editBirthDate} initial={patient.milestones ?? {}} />
+              )}
+              {/* Compléments de pédiatrie (14 déc. 2026) : au pédiatre et au
+                  généraliste, ceux qui examinent et prescrivent chez l'enfant. */}
+              {(estPediatre || estGeneraliste) && (
+                <>
+                  <DepistagesEnfant key={`dep-${patient.id}`} patientId={patient.id} doctorId={doctorId} birthDate={editBirthDate} />
+                  <DosesAuPoids key={`dose-${patient.id}`} aujourdhui={todayStr}
+                    ageMois={Math.floor((Date.parse(`${todayStr}T00:00:00Z`) - Date.parse(`${editBirthDate}T00:00:00Z`)) / (86_400_000 * 30.4375))}
+                    poids={(() => {
+                      const p = [...vitals]
+                        .filter((v) => typeof (v.values as Record<string, unknown>)?.weight === 'number')
+                        .sort((a, b) => String(b.measured_at).localeCompare(String(a.measured_at)))[0]
+                      return p ? { valeur: (p.values as Record<string, number>).weight, jour: jourDe(String(p.measured_at)) } : null
+                    })()} />
+                </>
               )}
             </div>
           )}

@@ -437,7 +437,7 @@ Défaut trouvé par cet essai, commun à toutes les branches : la tension sortai
 (« Tension systolique : 118 mmHg », « Tension diastolique : 74 mmHg »). Corrigé dans le socle
 (`ligneFraction`) : « Tension : 118/74 mmHg — précédente : 125/80 le 01/06/2026 ». Part avec la phase 10.
 
-## Phase 10 — oncologie (14 déc. 2026, en local, NON POUSSÉE)
+## Phase 10 — oncologie (14 déc. 2026, VALIDÉE, EN LIGNE)
 
 Livré :
 - carte « Suivi — Oncologie » : poids, neutrophiles (PNN), plaquettes, hémoglobine ; ACE, CA 15-3,
@@ -478,6 +478,35 @@ rejouée sur PGlite (52/52) ; build OK ; calcul essayé dans le navigateur (mFOL
 réduction 20 % et poids 71 kg → 125 mg ; XELOX capécitabine 1 950 mg par prise ; alertes PNN et
 créatinine ; cure 2 qui reprend la réduction et signale J0 ; annulation ; téléphone 375 px).
 
+En production (14 déc.) : poussée 8e52213 ; v130 passée (Success, 2959 octets identiques ; oncologue et
+cancérologue ouverts, hématologue fermé). Essai réel sur Ben Ali passé temporairement en Oncologue,
+patient « Rachid ESSAI Côlon » (58 ans, 76 kg, 175 cm, créatinine 10 mg/L) : diagnostic pT3 N1 M0
+stade III ; cure 1 mFOLFOX6 signée — surface 1,92 m², clairance 87 mL/min, oxaliplatine 163 mg,
+acide folinique 768 mg, 5-FU 768 + 4 608 mg (vérifiés à la main) ; prescription imprimable conforme
+(en-tête, paramètres, doses, bilan, « signée par Dr. Mohammed Ben Ali le 14/12/2026 à 12 h 57 ») ;
+consultation « Avant une cure » et compte rendu avec la cure et ses doses. Ben Ali remis en Dentiste.
+
+⚠ À faire relire par un oncologue avant usage réel : les 16 protocoles et leurs doses de référence.
+
+## Phase 11 — compléments de pédiatrie (14 déc. 2026, en local, NON POUSSÉE)
+
+La pédiatrie avait déjà ses courbes OMS (âge corrigé du prématuré), le calendrier vaccinal et les
+repères de développement. Ajouté, au pédiatre et au généraliste, sous le calendrier vaccinal :
+- **Dépistages par âge** : TSH et audition néonatales, reflet rouge, hanches, strabisme (8–12 mois),
+  hémoglobine (9–12 mois), première visite dentaire (1–3 ans), tension (3–4 ans, puis chaque année),
+  scoliose (10–14 ans). La carte ne montre que l'essentiel (en retard en rouge, à faire maintenant,
+  le prochain) ; « Fait » d'un clic, annulable ; un dépistage oublié depuis plus d'un an passe en
+  « non renseigné » (pas de rouge pour la maternité d'un enfant de 10 ans vu pour la première fois).
+  Enregistré dans `suivi_specialite` (type 'depistage') : aucune migration.
+- **Doses au poids** : paracétamol, ibuprofène, amoxicilline, amoxicilline-acide clavulanique,
+  céfixime, azithromycine, prednisolone ; mg par prise, rythme, mg par jour, mL de la forme
+  choisie ; dose de référence et nombre de prises modifiables ; plafond adulte ; ibuprofène signalé
+  avant 3 mois ; poids daté, signalé s'il a plus d'un mois avant 2 ans (trois mois après).
+
+Tests : 10 tests (436 au total, tout passe) ; build OK ; cartes essayées dans le navigateur
+(paracétamol 8,9 kg → 134 mg = 5,6 mL ; amoxicilline 10 kg en 2 prises → 400 mg = 8 mL ; « Fait »
+puis annulation ; téléphone 375 px).
+
 ## Suivi
 
 - [x] Phase 0 — 14 déc. 2026
@@ -490,4 +519,5 @@ créatinine ; cure 2 qui reprend la réduction et signale J0 ; annulation ; tél
 - [x] Phase 7 — ORL — validée, en ligne (14 déc. 2026)
 - [x] Phase 8 — urologie — validée, en ligne (14 déc. 2026)
 - [x] Phase 9 — psychiatrie — validée, en ligne (14 déc. 2026)
-- [x] Phase 10 — oncologie, en local (14 déc. 2026) — en attente de validation
+- [x] Phase 10 — oncologie — validée, en ligne (14 déc. 2026)
+- [x] Phase 11 — compléments de pédiatrie, en local (14 déc. 2026) — en attente de validation
