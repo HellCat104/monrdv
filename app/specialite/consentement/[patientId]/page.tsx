@@ -52,6 +52,9 @@ export default async function PageConsentement({ params, searchParams }: { param
   const estDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
   const medecin = displayName(doctor.name ?? '', doctor.specialty)
   const nom = `${p.first_name} ${p.last_name}`
+  // Un enfant ne signe pas son consentement : son représentant légal le fait
+  // (essai réel du 15 déc. 2026 — « Je soussigné(e) Yassine, 5 ans »).
+  const mineur = p.age != null && Number(p.age) < 18
   const identite = `${nom}${p.age != null ? `, ${p.age} ans` : ''}${p.cin ? `, CIN ${p.cin}` : ''}`
 
   const blocs: BlocDocument[] = [
@@ -65,7 +68,9 @@ export default async function PageConsentement({ params, searchParams }: { param
     {
       titre: 'Information reçue',
       texte: [
-        `Je soussigné(e) ${nom}, reconnais avoir reçu de ${medecin} une information claire, loyale et compréhensible sur :`,
+        mineur
+          ? `Je soussigné(e) ……………………………………, représentant légal de ${nom}, reconnais avoir reçu de ${medecin} une information claire, loyale et compréhensible sur :`
+          : `Je soussigné(e) ${nom}, reconnais avoir reçu de ${medecin} une information claire, loyale et compréhensible sur :`,
         '– la nature et le but de l’intervention, son déroulement et le type d’anesthésie ;',
         '– les bénéfices attendus et les autres traitements possibles, y compris l’abstention ;',
         '– les risques fréquents et les risques graves, même exceptionnels ;',
@@ -90,7 +95,7 @@ export default async function PageConsentement({ params, searchParams }: { param
       texte: [
         'Fait à ……………………………, le ……/……/…………',
         '',
-        'Signature du patient (précédée de la mention « lu et approuvé »)                    Signature du médecin',
+        `${mineur ? 'Signature du représentant légal' : 'Signature du patient'} (précédée de la mention « lu et approuvé »)                    Signature du médecin`,
         '',
         '',
       ].join('\n'),
