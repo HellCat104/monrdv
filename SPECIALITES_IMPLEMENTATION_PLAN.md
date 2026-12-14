@@ -290,7 +290,7 @@ VS du dossier pré-remplie, 4 douloureuses + 2 gonflées → 4,71 (contrôlé à
 dans le compte rendu ; « Douleur : 6 /10 » au lieu de « 6/10 ». Corrigés en phase 6.
 Ben Ali remis en Dentiste.
 
-## Phase 6 — ophtalmologie (14 déc. 2026, en local, NON POUSSÉE)
+## Phase 6 — ophtalmologie (14 déc. 2026, VALIDÉE, EN LIGNE)
 
 Livré :
 - carte « Suivi — Ophtalmologie », tout ŒIL PAR ŒIL sur une même tuile : « Acuité visuelle corrigée
@@ -319,6 +319,42 @@ Tests : 9 tests ophtalmo + 2 de reprise dans la consultation (381 au total, tout
 sur PGlite (32/32) ; build OK ; carte essayée dans le navigateur (courbe à deux yeux, téléphone 375 px
 — « OG 8/10 » qui se coupait en deux lignes, corrigé).
 
+En production (14 déc.) : v126 passée (Success, 2601 octets identiques) ; poussée c08ad45. Essai réel
+sur Ben Ali passé temporairement en Ophtalmologue, patient « Ahmed ESSAI Glaucome » : mesures
+(« OD 8/10 · OG 5/10 », « OD 23 · OG 19 mmHg », C/D), collyres avec PIO cible, cataracte OG opérée le
+02/12 (« J12 »), contrôle du lendemain noté le 03/12, suivi du glaucome activé, consultation
+« Glaucome — suivi » et compte rendu « Ophtalmologue ». Amélioration relevée : six lignes de constantes
+(AV OD, AV OG, PIO OD…) → regroupées par paire en phase 7. Ben Ali remis en Dentiste.
+
+## Phase 7 — ORL (14 déc. 2026, en local, NON POUSSÉE)
+
+Livré :
+- carte « Suivi — ORL » : perte auditive moyenne OREILLE PAR OREILLE sur une tuile (« OD 15 · OG 20 dB »),
+  poids ; index d'apnées dès qu'il est mesuré ;
+- fiches facultatives « Appareillage auditif » (côté, type, depuis quand → « Contour d'oreille des deux
+  côtés · depuis le 10/06/2025 (18 mois) ») et « Aérateurs transtympaniques » (côté, date de pose →
+  « En place des deux côtés · posés le 01/09/2026 (3 mois) »), reprises en tête de la consultation ;
+- suivis : surdité (audiogramme 1 an), otite séromuqueuse (tympanométrie 3 mois, audiogramme 6 mois),
+  ronflement et apnée (Epworth 1 an — le même texte que la pneumologie, même licence à vérifier) ;
+  aérateurs : contrôles à 1, 6 et 12 mois placés depuis la date de pose, qui disparaissent quand la
+  fiche est close (« Aérateurs tombés ou retirés ») ;
+- consultation : « Examen ORL » et « Examens au cabinet » ; 6 trames (otalgie/otite, baisse d'audition
+  et acouphènes, vertige, nez et sinus, gorge et voix, ronflement), chacune avec l'otoscopie
+  « (OD / OG) : ».
+
+Ajout au socle : dans la consultation, une mesure à deux côtés tient en une ligne (« Acuité visuelle
+corrigée : OD 8/10 · OG 5/10 ») — vaut pour l'ophtalmologie.
+
+Écarté : audiogramme fréquence par fréquence, images de nasofibroscopie ; SNOT-22 et THI
+(questionnaires protégés).
+
+Migration **v127** : ouverture de la branche — « ORL » en mot entier (\y…\y) et « oto-rhino » ;
+orthophoniste et audioprothésiste restent fermés.
+
+Tests : 8 tests ORL + 1 de regroupement par paire (391 au total, tout passe) ; v127 rejouée sur PGlite
+(39/39, avec le vrai nom « ORL (Oto-rhino-laryngologiste) ») ; build OK ; carte essayée dans le
+navigateur (Epworth qui apparaît avec le suivi du ronflement, appareillage, téléphone 375 px).
+
 ## Suivi
 
 - [x] Phase 0 — 14 déc. 2026
@@ -327,4 +363,5 @@ sur PGlite (32/32) ; build OK ; carte essayée dans le navigateur (courbe à deu
 - [x] Phase 3 — gynécologie — validée, en ligne (14 déc. 2026)
 - [x] Phase 4 — pneumologie — validée, en ligne (14 déc. 2026)
 - [x] Phase 5 — rhumatologie — validée, en ligne (14 déc. 2026)
-- [x] Phase 6 — ophtalmologie, en local (14 déc. 2026) — en attente de validation
+- [x] Phase 6 — ophtalmologie — validée, en ligne (14 déc. 2026)
+- [x] Phase 7 — ORL, en local (14 déc. 2026) — en attente de validation

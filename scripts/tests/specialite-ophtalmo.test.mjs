@@ -101,3 +101,17 @@ test('chaque trame reprend l’examen œil par œil', () => {
     assert.match(t.champs.examen_clinique, /PIO \(OD \/ OG\) :/, t.cle)
   }
 })
+
+test('consultation : une ligne par paire d’yeux, le côté ancien daté', async () => {
+  const { ligneCotes } = await import('./specialites.js')
+  const ind = (k) => OPHTALMO.indicateurs.find((i) => i.key === k)
+  const mesures = [
+    { measured_at: '2026-03-01T10:00:00Z', values: { av_og: 6, pio_og: 21 } },
+    { measured_at: '2026-12-14T10:00:00Z', values: { av_od: 8, av_og: 5, pio_od: 23 } },
+  ]
+  assert.equal(ligneCotes(ind('av_od'), ind('av_og'), mesures, '2026-12-14'), 'Acuité visuelle corrigée : OD 8/10 · OG 5/10')
+  assert.equal(ligneCotes(ind('pio_od'), ind('pio_og'), mesures, '2026-12-14'), 'Pression intra-oculaire : OD 23 mmHg · OG 21 mmHg (le 01/03/2026)')
+  assert.equal(ligneCotes(ind('cd_od'), ind('cd_og'), mesures, '2026-12-14'), null)
+  assert.equal(ligneCotes(ind('cd_od'), ind('cd_og'), [{ measured_at: '2026-12-14T10:00:00Z', values: { cd_og: 0.5 } }], '2026-12-14'),
+    'Excavation papillaire (C/D) : OD — · OG 0,5')
+})

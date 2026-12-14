@@ -20,7 +20,7 @@ import { formatDateFr, formatDateShort, getNowInMaroc, ageFromBirthDate } from '
 import { format } from 'date-fns'
 import ConsultationStructuree from '@/components/consultation/ConsultationStructuree'
 import DossierDeConsultation, { type DonneesDossier } from '@/components/consultation/DossierDeConsultation'
-import { brancheSpecialite, avecIndicateursDeSpecialite, serie, arrondir, lignesConsultation, avecUnite, type Mesure, type FaitSuivi } from '@/lib/specialites'
+import { brancheSpecialite, avecIndicateursDeSpecialite, serie, arrondir, lignesConsultation, avecUnite, ligneCotes, type Mesure, type FaitSuivi } from '@/lib/specialites'
 import { lireSansRetires } from '@/lib/motifs-dossier'
 
 /** D'où l'on vient. Une adresse du site, jamais une URL externe : un `back`
@@ -147,8 +147,15 @@ export default async function PageConsultationSpecialite({
       { age: ageFromBirthDate(patient.birth_date) ?? patient.age ?? null, sexe: patient.sex ?? null })
   }
 
+  // Les mesures à deux côtés (œil, oreille) s'écrivent en une ligne ; le côté
+  // gauche n'a pas de ligne à lui.
+  const gauches = new Set(branche.indicateurs.filter((i) => i.cotes && i.avec).map((i) => i.avec!))
   const lignes = avecIndicateursDeSpecialite(VITAL_DEFS, specialitesDu(doctor))
+    .filter((d) => !gauches.has(d.key))
     .map((d) => {
+      const ind = branche.indicateurs.find((i) => i.key === d.key)
+      const partenaire = ind?.cotes && ind.avec ? branche.indicateurs.find((i) => i.key === ind.avec) : undefined
+      if (ind && partenaire) return ligneCotes(ind, partenaire, mesures, aujourdhui)
       const dec = branche.indicateurs.find((i) => i.key === d.key)?.decimales ?? 1
       const s = serie(mesures, d.key)
       const der = s[s.length - 1]

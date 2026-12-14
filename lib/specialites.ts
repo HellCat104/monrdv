@@ -37,6 +37,7 @@ import { GYNECO } from '@/lib/specialite-gyneco'
 import { PNEUMO } from '@/lib/specialite-pneumo'
 import { RHUMATO } from '@/lib/specialite-rhumato'
 import { OPHTALMO } from '@/lib/specialite-ophtalmo'
+import { ORL } from '@/lib/specialite-orl'
 
 export type CleBranche =
   | 'endocrino' | 'cardio' | 'gyneco' | 'pneumo' | 'rhumato'
@@ -591,6 +592,23 @@ export function avecUnite(valeur: string, unite: string | undefined): string {
 
 const jjmmaaaa = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`
 
+/** Une mesure à deux côtés en UNE ligne de consultation, comme l'écrit le
+ *  spécialiste : « Acuité visuelle corrigée : OD 8/10 · OG 5/10 »,
+ *  « Pression intra-oculaire : OD 23 · OG 19 mmHg ». Un côté d'un autre jour
+ *  est daté ; un côté jamais mesuré s'écrit « — ». Null si aucun des deux. */
+export function ligneCotes(ind: IndicateurSuivi, partenaire: IndicateurSuivi, mesures: Mesure[], aujourdhui: string): string | null {
+  if (!ind.cotes) return null
+  const cotes = [serie(mesures, ind.key), serie(mesures, partenaire.key)].map((s) => s[s.length - 1])
+  if (!cotes[0] && !cotes[1]) return null
+  const morceaux = cotes.map((d, i) => {
+    const dec = (i === 0 ? ind : partenaire).decimales ?? 1
+    if (!d) return `${ind.cotes![i]} —`
+    const v = avecUnite(d.valeur.toLocaleString('fr-FR', { maximumFractionDigits: dec }), ind.unit)
+    return `${ind.cotes![i]} ${v}${d.jour !== aujourdhui ? ` (le ${jjmmaaaa(d.jour)})` : ''}`
+  })
+  return `${ind.titreCouple ?? ind.label} : ${morceaux.join(' · ')}`
+}
+
 /** Ce que la spécialité ajoute en tête de « Constantes et résultats » d'une
  *  nouvelle consultation (et donc du compte rendu) :
  *  - les fiches marquées `dansConsultation` (terme de grossesse, traitement
@@ -626,7 +644,7 @@ export function lignesConsultation(config: ConfigSpecialite, faits: FaitSuivi[],
  *
  *  Doit rester synchronisée avec brancheDeveloppee() (lib/plan.ts) et la
  *  fonction SQL branche_developpee (v121 et suivantes). */
-export const BRANCHES_SPECIALITE: ConfigSpecialite[] = [ENDOCRINO, CARDIO, GYNECO, PNEUMO, RHUMATO, OPHTALMO]
+export const BRANCHES_SPECIALITE: ConfigSpecialite[] = [ENDOCRINO, CARDIO, GYNECO, PNEUMO, RHUMATO, OPHTALMO, ORL]
 
 /** La branche de spécialité d'un médecin, s'il en a une. Un médecin à deux
  *  spécialités prend la première reconnue dans l'ordre de ses libellés. */
