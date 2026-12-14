@@ -507,6 +507,16 @@ Tests : 10 tests (436 au total, tout passe) ; build OK ; cartes essayées dans l
 (paracétamol 8,9 kg → 134 mg = 5,6 mL ; amoxicilline 10 kg en 2 prises → 400 mg = 8 mL ; « Fait »
 puis annulation ; téléphone 375 px).
 
+## Tests globaux de fin de chantier (14 déc. 2026, en production)
+
+Ben Ali passé tour à tour dans chacune des 10 spécialités ouvertes ; pour chacune, le patient fictif
+de la branche ouvert (carte « Suivi — … ») puis une nouvelle consultation (en-tête « Constantes et
+résultats ») : endocrinologie, cardiologie, gynécologie, pneumologie, rhumatologie, ophtalmologie,
+ORL, urologie, psychiatrie, oncologie — toutes conformes, aucune erreur dans la console. La tension
+sort sur une ligne en production (« Tension : 132/80 mmHg — précédente : 142/86 le 12/08/2026 »).
+Non-régression : la dermatologie garde sa propre interface (pas de carte de suivi), le dentiste son
+schéma dentaire. Ben Ali remis en Dentiste.
+
 ## Suivi
 
 - [x] Phase 0 — 14 déc. 2026
