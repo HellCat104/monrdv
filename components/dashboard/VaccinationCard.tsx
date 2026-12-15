@@ -2,11 +2,17 @@
 
 // Calendrier vaccinal (pédiatrie) : coche les vaccins faits, calcule la date
 // recommandée depuis la naissance, alerte sur le prochain / les retards.
+//
+// Repliable (15 déc. 2026) : la liste compte une vingtaine de lignes et
+// repoussait tout le reste du dossier vers le bas. Elle est REPLIÉE par défaut ;
+// les alertes (retards, prochain vaccin) restent visibles repliée : c'est
+// l'information utile en consultation, la cacher derrière un clic serait la
+// faire manquer.
 import { useMemo, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { VACCINE_SCHEDULE, recommendedDate, ageLabel } from '@/lib/vaccines'
 import { formatDateFr } from '@/lib/utils'
-import { Syringe, Check, AlertTriangle, Clock } from 'lucide-react'
+import { Syringe, Check, AlertTriangle, Clock, ChevronDown, ChevronUp } from 'lucide-react'
 
 export default function VaccinationCard({ patientId, birthDate, initial }: {
   patientId: string
@@ -16,6 +22,7 @@ export default function VaccinationCard({ patientId, birthDate, initial }: {
   const supabase = createClient()
   const [done, setDone] = useState<Record<string, string>>(initial || {})
   const [saveState, setSaveState] = useState<'idle' | 'saved'>('idle')
+  const [ouvert, setOuvert] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const today = new Date(); today.setHours(0, 0, 0, 0)
@@ -49,13 +56,26 @@ export default function VaccinationCard({ patientId, birthDate, initial }: {
     }
     return { nextDue, overdue }
   }, [done, birthDate, today])
+  const nbFaits = VACCINE_SCHEDULE.filter((v) => !!done[v.key]).length
 
   return (
     <div className="border-t border-gray-100 pt-4">
-      <h4 className="text-sm font-semibold text-gray-700 mb-2 flex items-center gap-1.5">
-        <Syringe className="h-4 w-4 text-green-500" /> Calendrier vaccinal
-        {saveState === 'saved' && <span className="text-[11px] text-green-600 font-normal">✓ enregistré</span>}
-      </h4>
+      <button
+        type="button" onClick={() => setOuvert((o) => !o)} aria-expanded={ouvert}
+        className="w-full flex items-center justify-between gap-2 text-left mb-2"
+      >
+        <h4 className="text-sm font-semibold text-gray-700 flex items-center gap-1.5">
+          <Syringe className="h-4 w-4 text-green-500" /> Calendrier vaccinal
+          {saveState === 'saved' && <span className="text-[11px] text-green-600 font-normal">✓ enregistré</span>}
+        </h4>
+        <span className="flex items-center gap-2 shrink-0">
+          <span className="text-[11px] text-gray-400">
+            {nbFaits}/{VACCINE_SCHEDULE.length} faits
+          </span>
+          <span className="text-[11px] text-primary-600">{ouvert ? 'Replier' : 'Afficher'}</span>
+          {ouvert ? <ChevronUp className="h-4 w-4 text-gray-400" /> : <ChevronDown className="h-4 w-4 text-gray-400" />}
+        </span>
+      </button>
 
       {/* Alertes de suivi */}
       {overdue.length > 0 && (
@@ -71,6 +91,7 @@ export default function VaccinationCard({ patientId, birthDate, initial }: {
         </div>
       )}
 
+      {ouvert && (<>
       <div className="bg-white border border-gray-100 rounded-xl divide-y divide-gray-50">
         {VACCINE_SCHEDULE.map((v) => {
           const isDone = !!done[v.key]
@@ -94,6 +115,7 @@ export default function VaccinationCard({ patientId, birthDate, initial }: {
         })}
       </div>
       <p className="text-[11px] text-gray-400 mt-1">Calendrier national marocain (repère indicatif). Cochez un vaccin pour enregistrer sa date.</p>
+      </>)}
     </div>
   )
 }
